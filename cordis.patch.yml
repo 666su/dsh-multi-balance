@@ -1,0 +1,4 @@
+# dsh-multi-balance bundle patch：挂载宿主插件，浏览器半区由 dsh.client 提供
+- insert:
+    - id: multi-balance
+      name: 'dsh-multi-balance'

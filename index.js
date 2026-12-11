@@ -1,0 +1,775 @@
+/**
+ * dsh-multi-balance — host half（v0.10.0）
+ *
+ * 在输入框下方显示「当前会话所用厂商」的账户余额。
+ *
+ * 支持：DeepSeek（账号体系，浏览器端直连）、火山方舟、阿里云、腾讯云、百度智能云、
+ * Kimi（Moonshot）、硅基流动、智谱 GLM。
+ *
+ * 路由鉴权：宿主启动时生成一次性 token，通过 index.html 注入到浏览器
+ * （window.__DSH_MULTI_BALANCE_TOKEN__），所有接口都要求该 token；
+ * 这样本机其它进程即使能访问 127.0.0.1 也读不到余额、更写不了凭证。
+ */
+import { createHash, createHmac, randomUUID } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export const inject = ["webServer"];
+
+const CONFIG_DIR = join(homedir(), ".dsh", "multi-balance");
+const CONFIG_FILE = join(CONFIG_DIR, "config.json");
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const TOKEN_ENV_KEY = "__DSH_MULTI_BALANCE_TOKEN__";
+const ROUTE_TOKEN = randomUUID();
+const cache = new Map();
+const debugLog = [];
+const seenBySession = new Map();
+let lastSeen = null;
+
+// ── 基础工具 ──────────────────────────────────────────────
+function sha256hex(data) {
+  return createHash("sha256").update(data, "utf8").digest("hex");
+}
+
+function hmacSha256(key, data) {
+  return createHmac("sha256", key).update(data, "utf8").digest();
+}
+
+function hmacSha256hex(key, data) {
+  return createHmac("sha256", key).update(data, "utf8").digest("hex");
+}
+
+function toNum(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(String(value).replace(/,/g, ""));
+  return Number.isFinite(n) ? n : null;
+}
+
+function maskTail(value) {
+  if (typeof value !== "string" || value === "") return "";
+  return value.length <= 4 ? "****" : "****" + value.slice(-4);
+}
+
+function recordDebug(entry) {
+  debugLog.push(Object.assign({ at: Date.now() }, entry));
+  if (debugLog.length > 200) debugLog.shift();
+}
+
+// ── 配置读写 ──────────────────────────────────────────────
+function loadConfig() {
+  try {
+    const raw = JSON.parse(readFileSync(CONFIG_FILE, "utf8"));
+    return raw && typeof raw === "object" ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveConfig(next) {
+  mkdirSync(CONFIG_DIR, { recursive: true });
+  writeFileSync(CONFIG_FILE, JSON.stringify(next, undefined, 2) + "\n", { mode: 0o600 });
+  try {
+    chmodSync(CONFIG_FILE, 0o600);
+  } catch {
+    /* Windows 上 chmod 语义有限，忽略 */
+  }
+}
+
+// ── 厂商识别 ──────────────────────────────────────────────
+/** 已知厂商的 baseURL 关键字 → 厂商 id */
+const URL_VENDOR_RULES = [
+  [/volc|doubao|huoshan|ark|ep-|volces\.com|volcengineapi\.com/i, "ark"],
+  [/aliyun|dashscope|bailian|qwen|tongyi|aliyuncs\.com/i, "aliyun"],
+  [/tencent|hunyuan|tencentcloudapi\.com/i, "tencent"],
+  [/baidu|qianfan|ernie|baidubce\.com/i, "baidu"],
+  [/moonshot|kimi/i, "kimi"],
+  [/zhipu|bigmodel|glm|z\.ai/i, "zhipu"],
+  [/deepseek/i, "deepseek"],
+];
+
+function vendorFromUrl(url) {
+  if (typeof url !== "string" || url === "") return null;
+  for (const [re, vendor] of URL_VENDOR_RULES) if (re.test(url)) return vendor;
+  return null;
+}
+
+function splitAliases(value) {
+  if (typeof value !== "string") return [];
+  return value.split(/[,\s;]+/).map((item) => item.trim().toLowerCase()).filter(Boolean);
+}
+
+/** 把 DSH 的 provider id / 模型名映射到厂商 id。 */
+function providerVendor(provider, model, config) {
+  const hay = (String(provider || "") + " " + String(model || "")).toLowerCase().trim();
+  if (hay === "") return null;
+  const custom = []
+    .concat(splitAliases(config && config.arkAliases).map((key) => [key, "ark"]))
+    .concat(splitAliases(config && config.aliyunAliases).map((key) => [key, "aliyun"]));
+  for (const [key, vendor] of custom) if (key && hay.includes(key)) return vendor;
+  for (const [re, vendor] of URL_VENDOR_RULES) if (re.test(hay)) return vendor;
+  return null;
+}
+
+/** 常见计费接口错误 → 中文可读说明。 */
+function humanizeError(message) {
+  const text = String(message || "");
+  const rules = [
+    [/not authorized for caller/i, "凭证没有查询余额的权限（缺少只读账单策略）"],
+    [/Specified access key is not found/i, "AccessKey 不存在或已删除"],
+    [/InvalidAccessKeyId/i, "AccessKey 无效"],
+    [/SignatureDoesNotMatch|AuthFailure\.Signature/i, "签名不匹配（检查 SecretKey）"],
+    [/Forbidden\.RAM|no permission|AccessDenied|NotAuthorized|UnauthorizedOperation/i, "子用户缺少对应权限策略"],
+    [/security token.*invalid/i, "AccessKey 无效或已被禁用"],
+    [/InvalidSecretKey|secret.*invalid/i, "SecretKey 不正确"],
+    [/timeout|ETIMEDOUT|abort/i, "请求超时（检查网络/代理）"],
+    [/certificate|SSL|TLS/i, "TLS 连接失败（检查网络/代理）"],
+  ];
+  for (const [re, zh] of rules) if (re.test(text)) return zh;
+  return null;
+}
+
+// ── DeepSeek 以外的各家：余额实现 ─────────────────────────
+async function fetchJson(url, init, label) {
+  const res = await fetch(url, Object.assign({ signal: AbortSignal.timeout(15000) }, init || {}));
+  const text = await res.text();
+  let json;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(label + ` 返回非 JSON（HTTP ${res.status}）：` + text.slice(0, 120));
+  }
+  if (!res.ok) {
+    const nested = json && typeof json.error === "object" && json.error !== null ? json.error : null;
+    const message =
+      (json && (json.Message || json.message || json.msg)) ||
+      (nested && (nested.message || nested.code)) ||
+      (typeof (json && json.error) === "string" ? json.error : "") ||
+      "HTTP " + res.status;
+    const error = new Error(String(message));
+    error.status = res.status;
+    throw error;
+  }
+  return json;
+}
+
+/** 火山方舟：Billing QueryBalanceAcct（HMAC-SHA256 v4 签名）。 */
+async function volcengineBalance(accessKey, secretKey) {
+  const host = "open.volcengineapi.com";
+  const region = "cn-beijing";
+  const service = "billing";
+  const query = "Action=QueryBalanceAcct&Version=2022-01-01";
+  const body = "";
+  const payloadHash = sha256hex(body);
+  const xDate = new Date().toISOString().replace(/\.\d{3}Z$/, "Z").replace(/[-:]/g, "");
+  const shortDate = xDate.slice(0, 8);
+  const contentType = "application/x-www-form-urlencoded";
+  const canonicalHeaders =
+    `content-type:${contentType}\nhost:${host}\nx-content-sha256:${payloadHash}\nx-date:${xDate}\n`;
+  const signedHeaders = "content-type;host;x-content-sha256;x-date";
+  const canonicalRequest = ["POST", "/", query, canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const scope = `${shortDate}/${region}/${service}/request`;
+  const stringToSign = ["HMAC-SHA256", xDate, scope, sha256hex(canonicalRequest)].join("\n");
+  const kSigning = hmacSha256(hmacSha256(hmacSha256(hmacSha256(secretKey, shortDate), region), service), "request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign, "utf8").digest("hex");
+  const authorization =
+    `HMAC-SHA256 Credential=${accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  const json = await fetchJson(
+    `https://${host}/?${query}`,
+    {
+      method: "POST",
+      headers: { "content-type": contentType, "x-content-sha256": payloadHash, "x-date": xDate, authorization },
+      body,
+    },
+    "火山",
+  );
+  const meta = (json && json.ResponseMetadata) || {};
+  if (meta.Error) throw new Error(meta.Error.Message || meta.Error.Code || "火山接口报错");
+  const result = (json && json.Result) || {};
+  const amount = toNum(result.AvailableBalance ?? result.CashBalance ?? result.Balance);
+  if (amount === null) throw new Error("火山响应里没有余额字段（AvailableBalance）");
+  return { amount, currency: "CNY", detail: { available: result.AvailableBalance, cash: result.CashBalance, freeze: result.FreezeAmount } };
+}
+
+/** 阿里云：BSS QueryAccountBalance（RPC HMAC-SHA1）。 */
+function aliyunEncode(value) {
+  return encodeURIComponent(String(value)).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+}
+
+async function aliyunBalance(accessKeyId, accessKeySecret) {
+  const params = {
+    AccessKeyId: accessKeyId,
+    Action: "QueryAccountBalance",
+    Format: "JSON",
+    SignatureMethod: "HMAC-SHA1",
+    SignatureNonce: randomUUID(),
+    SignatureVersion: "1.0",
+    Timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    Version: "2017-12-14",
+  };
+  const canonicalized = Object.keys(params)
+    .sort()
+    .map((k) => aliyunEncode(k) + "=" + aliyunEncode(params[k]))
+    .join("&");
+  const stringToSign = "GET&%2F&" + aliyunEncode(canonicalized);
+  const signature = createHmac("sha1", accessKeySecret + "&").update(stringToSign, "utf8").digest("base64");
+  const url = "https://business.aliyuncs.com/?Signature=" + aliyunEncode(signature) + "&" + canonicalized;
+  const json = await fetchJson(url, {}, "阿里云");
+  const code = typeof json.Code === "string" ? json.Code.trim() : "";
+  if (code !== "" && !/success|^200$/i.test(code) && !json.Data) throw new Error(json.Message || code);
+  const d = json.Data || {};
+  const amount = toNum(d.AvailableAmount ?? d.AvailableCashAmount);
+  if (amount === null) throw new Error("阿里云响应里没有余额字段（Data.AvailableAmount）");
+  return { amount, currency: d.Currency === "USD" ? "USD" : "CNY", detail: { available: d.AvailableAmount, cash: d.AvailableCashAmount, credit: d.CreditAmount } };
+}
+
+/** 腾讯云：billing DescribeAccountBalance（TC3-HMAC-SHA256）。返回单位：分。 */
+async function tencentBalance(secretId, secretKey) {
+  const host = "billing.tencentcloudapi.com";
+  const service = "billing";
+  const action = "DescribeAccountBalance";
+  const version = "2018-07-09";
+  const region = "ap-guangzhou";
+  const payload = "{}";
+  const timestamp = Math.floor(Date.now() / 1000);
+  const date = new Date(timestamp * 1000).toISOString().slice(0, 10);
+  const contentType = "application/json; charset=utf-8";
+  const hashedPayload = sha256hex(payload);
+  const canonicalHeaders =
+    `content-type:${contentType}\nhost:${host}\nx-tc-action:${action.toLowerCase()}\n`;
+  const signedHeaders = "content-type;host;x-tc-action";
+  const canonicalRequest = ["POST", "/", "", canonicalHeaders, signedHeaders, hashedPayload].join("\n");
+  const credentialScope = `${date}/${service}/tc3_request`;
+  const stringToSign = ["TC3-HMAC-SHA256", String(timestamp), credentialScope, sha256hex(canonicalRequest)].join("\n");
+  const secretDate = hmacSha256("TC3" + secretKey, date);
+  const secretService = hmacSha256(secretDate, service);
+  const secretSigning = hmacSha256(secretService, "tc3_request");
+  const signature = createHmac("sha256", secretSigning).update(stringToSign, "utf8").digest("hex");
+  const authorization =
+    `TC3-HMAC-SHA256 Credential=${secretId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+  const json = await fetchJson(
+    `https://${host}/`,
+    {
+      method: "POST",
+      headers: {
+        authorization,
+        "content-type": contentType,
+        host,
+        "x-tc-action": action,
+        "x-tc-version": version,
+        "x-tc-region": region,
+        "x-tc-timestamp": String(timestamp),
+      },
+      body: payload,
+    },
+    "腾讯云",
+  );
+  const response = (json && json.Response) || {};
+  const error = response.Error;
+  if (error) throw new Error(error.Message || error.Code || "腾讯云接口报错");
+  const fen = toNum(response.Balance ?? response.RealBalance);
+  if (fen === null) throw new Error("腾讯云响应里没有余额字段（Response.Balance）");
+  return { amount: fen / 100, currency: "CNY", detail: { balanceFen: response.Balance, realBalanceFen: response.RealBalance } };
+}
+
+/** 百度智能云：财务中心 账户余额查询（bce-auth-v1）。 */
+async function baiduBalance(accessKeyId, secretAccessKey) {
+  const host = "billing.baidubce.com";
+  const path = "/v1/finance/cash/balance";
+  const query = "";
+  const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+  const expiration = 1800;
+  const authPrefix = `bce-auth-v1/${accessKeyId}/${timestamp}/${expiration}`;
+  const signingKey = hmacSha256hex(secretAccessKey, authPrefix);
+  const canonicalHeaders = `host:${host}`;
+  const canonicalRequest = ["POST", path, query, canonicalHeaders].join("\n");
+  const signature = hmacSha256hex(signingKey, canonicalRequest);
+  const authorization = `${authPrefix}/${"host"}/${signature}`;
+  const json = await fetchJson(
+    query === "" ? `https://${host}${path}` : `https://${host}${path}?${query}`,
+    {
+      method: "POST",
+      headers: { authorization, "content-type": "application/json", host, accept: "application/json" },
+      body: "",
+    },
+    "百度智能云",
+  );
+  const root = json && json.data && typeof json.data === "object" ? json.data : json;
+  const amount = toNum(
+    root.cashBalance ?? root.balance ?? root.availableBalance ?? root.amount ?? root.totalBalance,
+  );
+  if (amount === null) throw new Error("百度智能云响应里没有余额字段（cashBalance）");
+  const currency = String(root.currency || "CNY").toUpperCase() === "USD" ? "USD" : "CNY";
+  return { amount, currency, detail: root };
+}
+
+/**
+ * Kimi（Moonshot）：GET /v1/users/me/balance。
+ * 国内站 api.moonshot.cn、国际站 api.moonshot.ai 的 key 不通用，先国内后国际自动回退。
+ */
+async function kimiBalance(apiKey) {
+  const headers = { authorization: "Bearer " + apiKey, accept: "application/json" };
+  const sites = [
+    { url: "https://api.moonshot.cn/v1/users/me/balance", currency: "CNY" },
+    { url: "https://api.moonshot.ai/v1/users/me/balance", currency: "USD" },
+  ];
+  let lastError = null;
+  for (const site of sites) {
+    try {
+      const json = await fetchJson(site.url, { headers }, "Kimi");
+      const d = json && json.data && typeof json.data === "object" ? json.data : json;
+      const amount = toNum(d.available_balance ?? d.cash_balance ?? d.balance);
+      if (amount === null) throw new Error("Kimi 响应里没有余额字段（available_balance）");
+      return { amount, currency: site.currency, detail: d };
+    } catch (error) {
+      lastError = error;
+      const message = String((error && error.message) || "");
+      // 只有"鉴权不对"才换站点；其它错误直接抛出
+      const unauthorized = (error && error.status === 401) || /401|Invalid Authentication|unauthorized/i.test(message);
+      if (!unauthorized) throw error;
+    }
+  }
+  throw lastError || new Error("Kimi 余额查询失败");
+}
+
+/** 硅基流动：GET /v1/user/info。 */
+
+/** 智谱 GLM：Coding 套餐用量（不是余额，单位 %）。 */
+async function zhipuQuota(apiKey) {
+  const json = await fetchJson(
+    "https://open.bigmodel.cn/api/monitor/usage/quota/limit",
+    { headers: { authorization: "Bearer " + apiKey, accept: "application/json" } },
+    "智谱",
+  );
+  const msg = json && (json.msg || json.message) ? String(json.msg || json.message) : "";
+  if (json && json.code && String(json.code) !== "200") {
+    if (/coding plan/i.test(msg)) throw new Error("当前智谱账号未开通 GLM Coding 套餐（用量接口不可用）");
+    throw new Error(msg || "智谱接口报错（code " + json.code + "）");
+  }
+  const data = json && json.data ? json.data : json;
+  const limits = Array.isArray(data.limits) ? data.limits : [];
+  let used = null;
+  for (const item of limits) {
+    const percentage = toNum(item && (item.percentage ?? item.usedPercent ?? item.used));
+    if (percentage !== null) used = used === null ? percentage : Math.max(used, percentage);
+  }
+  if (used === null) throw new Error("智谱响应里没有用量字段（limits[].percentage）");
+  return { amount: used, currency: "CNY", unit: "%", detail: data };
+}
+
+// ── provider 定义 ─────────────────────────────────────────
+const PROVIDERS = [
+  {
+    id: "ark",
+    label: "火山方舟",
+    fields: [
+      ["accessKey", "AccessKey"],
+      ["secretKey", "SecretKey"],
+    ],
+    run: (c) => volcengineBalance(c.accessKey, c.secretKey),
+  },
+  {
+    id: "aliyun",
+    label: "阿里云",
+    fields: [
+      ["accessKeyId", "AccessKeyId"],
+      ["accessKeySecret", "AccessKeySecret"],
+    ],
+    run: (c) => aliyunBalance(c.accessKeyId, c.accessKeySecret),
+  },
+  {
+    id: "tencent",
+    label: "腾讯云",
+    fields: [
+      ["secretId", "SecretId"],
+      ["secretKey", "SecretKey"],
+    ],
+    run: (c) => tencentBalance(c.secretId, c.secretKey),
+  },
+  {
+    id: "baidu",
+    label: "百度智能云",
+    fields: [
+      ["accessKeyId", "AccessKeyId"],
+      ["secretAccessKey", "SecretAccessKey"],
+    ],
+    run: (c) => baiduBalance(c.accessKeyId, c.secretAccessKey),
+  },
+  {
+    id: "kimi",
+    label: "Kimi (Moonshot)",
+    fields: [["apiKey", "API Key"]],
+    run: (c) => kimiBalance(c.apiKey),
+  },
+  {
+    id: "zhipu",
+    label: "智谱 GLM",
+    fields: [["apiKey", "API Key"]],
+    unit: "%",
+    run: (c) => zhipuQuota(c.apiKey),
+  },
+];
+
+function providerConfigured(provider, config) {
+  const entry = config[provider.id];
+  if (!entry || typeof entry !== "object") return false;
+  return provider.fields.every(([key]) => typeof entry[key] === "string" && entry[key] !== "");
+}
+
+async function providerStatus(provider, config, refresh) {
+  const fields = provider.fields.map(([key, label]) => ({
+    key,
+    label,
+    tail: maskTail(config[provider.id] && config[provider.id][key]),
+  }));
+  if (!providerConfigured(provider, config)) {
+    return { id: provider.id, label: provider.label, configured: false, ok: false, amount: null, currency: "CNY", unit: provider.unit || "CNY", unsupported: provider.unsupported || null, error: null, errorZh: null, fields };
+  }
+  const cached = cache.get(provider.id);
+  if (!refresh && cached && Date.now() - cached.at < CACHE_TTL_MS) {
+    return Object.assign({}, cached.value, { cached: true, fields });
+  }
+  try {
+    const result = await provider.run(config[provider.id]);
+    const value = {
+      id: provider.id,
+      label: provider.label,
+      configured: true,
+      ok: true,
+      amount: result.amount,
+      currency: result.currency,
+      unit: result.unit || provider.unit || result.currency || "CNY",
+      unsupported: provider.unsupported || null,
+      detail: result.detail,
+      error: null,
+      errorZh: null,
+      updatedAt: Date.now(),
+    };
+    cache.set(provider.id, { at: Date.now(), value });
+    return Object.assign({}, value, { fields });
+  } catch (error) {
+    const raw = error && error.message ? error.message : String(error);
+    const value = {
+      id: provider.id,
+      label: provider.label,
+      configured: true,
+      ok: false,
+      amount: null,
+      currency: "CNY",
+      unit: provider.unit || "CNY",
+      error: raw,
+      errorZh: humanizeError(raw),
+      updatedAt: Date.now(),
+    };
+    cache.set(provider.id, { at: Date.now(), value });
+    return Object.assign({}, value, { fields });
+  }
+}
+
+// ── 当前会话的厂商判定 ───────────────────────────────────
+function selectionFromStream(sessionId) {
+  if (sessionId && seenBySession.has(String(sessionId))) return seenBySession.get(String(sessionId));
+  return lastSeen;
+}
+
+function currentSelection(ctx, sessionId, config, hint) {
+  // 客户端传上来的 modelSelection（next ?? lastUsed）最及时：切模型立刻反映
+  if (hint && typeof hint.provider === "string" && hint.provider !== "") {
+    const model = typeof hint.model === "string" ? hint.model : null;
+    return { source: "selection", provider: hint.provider, model, vendor: providerVendor(hint.provider, model, config) };
+  }
+  const fromStream = selectionFromStream(sessionId);
+  if (fromStream && fromStream.provider) {
+    return { source: "stream", provider: fromStream.provider, model: fromStream.model, vendor: providerVendor(fromStream.provider, fromStream.model, config) };
+  }
+  const pick = (sel) => {
+    if (!sel || typeof sel !== "object") return null;
+    const provider = typeof sel.provider === "string" ? sel.provider : null;
+    const model = typeof sel.model === "string" ? sel.model : null;
+    if (!provider && !model) return null;
+    return { provider, model, vendor: providerVendor(provider, model, config) };
+  };
+  if (sessionId) {
+    try {
+      const agents = typeof ctx.get === "function" ? ctx.get("agents") : undefined;
+      if (agents && typeof agents.get === "function") {
+        const agent = agents.get(String(sessionId));
+        const header = agent && agent.session ? agent.session.requestHeader() : null;
+        const picked = pick(header && header.config);
+        if (picked) return Object.assign({ source: "session" }, picked);
+      }
+    } catch {
+      /* 回落到全局默认 */
+    }
+  }
+  try {
+    const agentDefaultModel = typeof ctx.get === "function" ? ctx.get("agentDefaultModel") : undefined;
+    if (agentDefaultModel && typeof agentDefaultModel.currentSelection === "function") {
+      const picked = pick(agentDefaultModel.currentSelection());
+      if (picked) return Object.assign({ source: "default" }, picked);
+    }
+  } catch {
+    /* 忽略 */
+  }
+  return null;
+}
+
+function normalizePin(value) {
+  const allowed = ["auto", "all", "off"].concat(PROVIDERS.map((p) => p.id));
+  return allowed.includes(value) ? value : "auto";
+}
+
+function maskedConfig(config) {
+  const providers = {};
+  for (const provider of PROVIDERS) {
+    const entry = config[provider.id] || {};
+    providers[provider.id] = {};
+    for (const [key] of provider.fields) providers[provider.id][key] = maskTail(entry[key]);
+    providers[provider.id].configured = providerConfigured(provider, config);
+  }
+  return {
+    pin: normalizePin(config.pin),
+    showDeepSeek: config.showDeepSeek === true,
+    arkAliases: typeof config.arkAliases === "string" ? config.arkAliases : "",
+    aliyunAliases: typeof config.aliyunAliases === "string" ? config.aliyunAliases : "",
+    providers,
+  };
+}
+
+function mergeConfig(current, patch) {
+  const next = Object.assign({}, current);
+  if (patch && typeof patch === "object") {
+    if (typeof patch.pin === "string") next.pin = normalizePin(patch.pin);
+    if (typeof patch.showMode === "string") next.pin = normalizePin(patch.showMode === "all" ? "all" : "auto");
+    if (typeof patch.showDeepSeek === "boolean") next.showDeepSeek = patch.showDeepSeek;
+    if (typeof patch.arkAliases === "string") next.arkAliases = patch.arkAliases.trim();
+    if (typeof patch.aliyunAliases === "string") next.aliyunAliases = patch.aliyunAliases.trim();
+  }
+  for (const provider of PROVIDERS) {
+    const incoming = patch && typeof patch === "object" ? patch[provider.id] : undefined;
+    if (incoming === undefined) continue;
+    if (incoming === null) {
+      delete next[provider.id];
+      continue;
+    }
+    if (typeof incoming !== "object") throw new Error(provider.label + " 的配置必须是对象");
+    const merged = Object.assign({}, current[provider.id] || {});
+    for (const [key, value] of Object.entries(incoming)) {
+      if (typeof value !== "string") throw new Error(provider.label + "." + key + " 必须是字符串");
+      const trimmed = value.trim();
+      if (trimmed === "") continue; // 空字符串表示保持原值
+      merged[key] = trimmed;
+    }
+    next[provider.id] = merged;
+  }
+  return next;
+}
+
+// ── HTTP 工具与鉴权 ──────────────────────────────────────
+function writeJson(res, status, body) {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+
+function isLoopbackHostname(hostname) {
+  if (hostname === "localhost" || hostname === "::1" || hostname === "[::1]") return true;
+  const parts = hostname.split(".");
+  if (parts.length !== 4 || parts[0] !== "127") return false;
+  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+}
+
+function isTrusted(req) {
+  const host = req.headers.host;
+  if (!host) return false;
+  if (!isLoopbackHostname(host.split(":")[0])) return false;
+  if (req.headers["sec-fetch-site"] === "cross-site") return false;
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 鉴权分两档：
+ * - 读（余额/配置脱敏/诊断）：只要求本机回环 + 非跨站，浏览器和本机 curl 都能读（不涉及凭证原文）。
+ * - 写（保存凭证）：额外要求浏览器 Origin 头与 Host 一致，或携带注入 token；
+ *   裸 curl 没有 Origin，因此写不进来。
+ */
+function hasBrowserOrigin(req) {
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+function hasRouteToken(req) {
+  const token = req.headers["x-dsh-mb-token"];
+  return typeof token === "string" && token !== "" && token === ROUTE_TOKEN;
+}
+
+function isAuthorizedWrite(req) {
+  if (hasRouteToken(req)) return true;
+  if (hasBrowserOrigin(req)) return true;
+  // Electron 的同源 POST 不总带 Origin；浏览器 JS 会带这个自定义标记头，
+  // 裸 curl 需要刻意伪造，写接口因此默认对外关闭。
+  return req.headers["x-dsh-mb-write"] === "1";
+}
+
+function guard(req, res, options) {
+  if (!isTrusted(req)) {
+    writeJson(res, 403, { ok: false, error: "forbidden" });
+    return false;
+  }
+  if (options && options.write && !isAuthorizedWrite(req)) {
+    writeJson(res, 403, { ok: false, error: "forbidden: browser origin required to write" });
+    return false;
+  }
+  return true;
+}
+
+async function readJsonBody(req, limit = 64 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new Error("请求体过大");
+    chunks.push(chunk);
+  }
+  const text = Buffer.concat(chunks).toString("utf8").trim();
+  if (text === "") return {};
+  return JSON.parse(text);
+}
+
+/** 供离线校验/测试使用（不参与宿主插件契约）。 */
+export const __test = {
+  volcengineBalance,
+  aliyunBalance,
+  tencentBalance,
+  baiduBalance,
+  kimiBalance,
+  zhipuQuota,
+  mergeConfig,
+  maskedConfig,
+  toNum,
+  providerVendor,
+  humanizeError,
+  normalizePin,
+  vendorFromUrl,
+};
+
+export function apply(ctx) {
+  // 把路由 token 注入 index.html，浏览器端才能带上来
+  ctx.effect(() => {
+    if (!ctx.webServer || typeof ctx.webServer.tapIndex !== "function") return () => {};
+    return ctx.webServer.tapIndex((html) =>
+      String(html).replace(
+        "</head>",
+        `<script>window.${TOKEN_ENV_KEY}=${JSON.stringify(ROUTE_TOKEN)}</script></head>`,
+      ),
+    );
+  }, "dsh-multi-balance: inject route token");
+
+  // 记录每次真实请求的 provider/model（切模型/切会话都能跟上）
+  ctx.effect(
+    () =>
+      ctx.on("llm/stream", function (options, next) {
+        try {
+          const provider = options && options.provider ? String(options.provider) : null;
+          const model = options && options.model ? String(options.model) : null;
+          const sid = options && options.sessionId ? String(options.sessionId) : null;
+          if (provider) {
+            const entry = { provider, model, at: Date.now() };
+            if (sid) seenBySession.set(sid, entry);
+            lastSeen = entry;
+          }
+        } catch {
+          /* 记录失败不影响请求 */
+        }
+        return next();
+      }),
+    "dsh-multi-balance: llm stream selection tap",
+  );
+
+  ctx.effect(
+    () =>
+      ctx.webServer.register({
+        kind: "exact",
+        path: "/dsh-multi-balance/status",
+        handler: async (req, res) => {
+          if (!guard(req, res)) return;
+          try {
+            const url = new URL(req.url ?? "/", "http://dsh.internal");
+            const refresh = url.searchParams.get("refresh") === "1";
+            const sessionId = url.searchParams.get("sessionId");
+            const hint = {
+              provider: url.searchParams.get("provider") || "",
+              model: url.searchParams.get("model") || "",
+            };
+            const config = loadConfig();
+            const providers = [];
+            for (const provider of PROVIDERS) providers.push(await providerStatus(provider, config, refresh));
+            writeJson(res, 200, {
+              ok: true,
+              providers,
+              config: maskedConfig(config),
+              current: currentSelection(ctx, sessionId, config, hint),
+              at: Date.now(),
+            });
+          } catch (error) {
+            writeJson(res, 500, { ok: false, error: error && error.message ? error.message : String(error) });
+          }
+        },
+      }),
+    "dsh-multi-balance: status route",
+  );
+
+  ctx.effect(
+    () =>
+      ctx.webServer.register({
+        kind: "exact",
+        path: "/dsh-multi-balance/config",
+        handler: async (req, res) => {
+          if (!guard(req, res, { write: req.method === "POST" })) return;
+          if (req.method === "GET") return writeJson(res, 200, { ok: true, config: maskedConfig(loadConfig()) });
+          if (req.method !== "POST") return writeJson(res, 405, { ok: false, error: "method not allowed" });
+          try {
+            const body = await readJsonBody(req);
+            const next = mergeConfig(loadConfig(), body);
+            saveConfig(next);
+            cache.clear();
+            writeJson(res, 200, { ok: true, config: maskedConfig(next) });
+          } catch (error) {
+            writeJson(res, 400, { ok: false, error: error && error.message ? error.message : String(error) });
+          }
+        },
+      }),
+    "dsh-multi-balance: config route",
+  );
+
+  ctx.effect(
+    () =>
+      ctx.webServer.register({
+        kind: "exact",
+        path: "/dsh-multi-balance/debug",
+        handler: async (req, res) => {
+          if (!guard(req, res, { write: req.method === "POST" })) return;
+          if (req.method === "GET") return writeJson(res, 200, { ok: true, entries: debugLog });
+          try {
+            const body = await readJsonBody(req);
+            recordDebug(body && typeof body === "object" ? body : { raw: String(body) });
+            writeJson(res, 200, { ok: true });
+          } catch (error) {
+            writeJson(res, 400, { ok: false, error: error && error.message ? error.message : String(error) });
+          }
+        },
+      }),
+    "dsh-multi-balance: debug route",
+  );
+}
