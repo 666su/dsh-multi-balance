@@ -1,6 +1,6 @@
 {
   "name": "dsh-multi-balance",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Composer-dock balance pill for DeepSeek Harness: shows the account balance of the vendor your current conversation is using.",
   "type": "module",
   "main": "index.js",

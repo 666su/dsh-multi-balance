@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.1.0";
+    const VERSION = "1.1.1";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -265,8 +265,19 @@ window.__ModuleLoader__.load({
         }, [sessionId, load]);
 
         React.useEffect(() => {
-          if (wasRunning.current === true && running === false) void load(true);
+          // 回合刚结束时宿主可能还没写完 usage，补刷两次兜住这个时序差
+          if (wasRunning.current === true && running === false) {
+            void load(true);
+            const t1 = setTimeout(() => void load(true), 1500);
+            const t2 = setTimeout(() => void load(true), 6000);
+            wasRunning.current = running;
+            return () => {
+              clearTimeout(t1);
+              clearTimeout(t2);
+            };
+          }
           wasRunning.current = running;
+          return undefined;
         }, [running, load]);
 
         React.useEffect(() => {

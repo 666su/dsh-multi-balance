@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 — 2026-12-12
+
+- Refresh the balance a second time 1.5 s (and 6 s) after a turn ends, so the session
+  spend appears as soon as the host finishes writing usage instead of waiting for the
+  60 s poll.
+
 ## 1.1.0 — 2026-12-12
 
 - **Session spend**: the pill now shows how much the current conversation has cost, for
