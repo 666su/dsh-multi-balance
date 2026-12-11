@@ -76,6 +76,188 @@ function saveConfig(next) {
   }
 }
 
+// ── 本会话用量与花费 ──────────────────────────────────────
+const PRICING_URL = "https://models.dev/api.json";
+const PRICING_TTL_MS = 24 * 60 * 60 * 1000;
+const CNY_PER_USD = 7.2;
+const pricingState = { at: 0, index: null, byProvider: null, loading: null };
+const usageBySession = new Map();
+const USAGE_FILE = join(CONFIG_DIR, "usage.json");
+let usageSaveTimer = null;
+
+function hydrateUsage() {
+  try {
+    const raw = JSON.parse(readFileSync(USAGE_FILE, "utf8"));
+    for (const [sid, rows] of Object.entries(raw || {})) {
+      const bucket = new Map();
+      for (const [key, row] of Object.entries(rows || {})) {
+        if (!row || typeof row !== "object") continue;
+        bucket.set(key, {
+          provider: String(row.provider || ""),
+          model: String(row.model || ""),
+          uncached: Number(row.uncached || 0) || 0,
+          cached: Number(row.cached || 0) || 0,
+          written: Number(row.written || 0) || 0,
+          output: Number(row.output || 0) || 0,
+          requests: Number(row.requests || 0) || 0,
+        });
+      }
+      if (bucket.size) usageBySession.set(String(sid), bucket);
+    }
+  } catch {
+    /* 没有历史或文件损坏：从零开始 */
+  }
+}
+
+/** 把按会话累计的 token 落盘（防抖 2 秒），重启后花费不会归零。 */
+function scheduleUsageSave() {
+  if (usageSaveTimer) return;
+  usageSaveTimer = setTimeout(() => {
+    usageSaveTimer = null;
+    try {
+      const out = {};
+      for (const [sid, bucket] of usageBySession) {
+        out[sid] = {};
+        for (const [key, row] of bucket) out[sid][key] = row;
+      }
+      mkdirSync(CONFIG_DIR, { recursive: true });
+      writeFileSync(USAGE_FILE, JSON.stringify(out, null, 2) + "\n", { mode: 0o600 });
+    } catch {
+      /* 落盘失败不影响使用 */
+    }
+  }, 2000);
+  if (usageSaveTimer && typeof usageSaveTimer.unref === "function") usageSaveTimer.unref();
+}
+
+async function loadPricing() {
+  if (pricingState.index && Date.now() - pricingState.at < PRICING_TTL_MS) return pricingState;
+  if (pricingState.loading) return pricingState.loading;
+  pricingState.loading = (async () => {
+    const res = await fetch(PRICING_URL, { signal: AbortSignal.timeout(20000) });
+    const json = await res.json();
+    const index = new Map();
+    const byProvider = new Map();
+    for (const [pid, provider] of Object.entries(json || {})) {
+      const models = provider && provider.models ? provider.models : {};
+      const bucket = new Map();
+      for (const [mid, model] of Object.entries(models)) {
+        const cost = model && model.cost;
+        if (!cost || typeof cost.input !== "number") continue;
+        const entry = {
+          input: cost.input,
+          output: typeof cost.output === "number" ? cost.output : cost.input,
+          cacheRead: typeof cost.cache_read === "number" ? cost.cache_read : cost.input,
+          cacheWrite: typeof cost.cache_write === "number" ? cost.cache_write : cost.input,
+        };
+        bucket.set(mid, entry);
+        if (!index.has(mid)) index.set(mid, entry);
+      }
+      if (bucket.size) byProvider.set(pid, bucket);
+    }
+    pricingState.index = index;
+    pricingState.byProvider = byProvider;
+    pricingState.at = Date.now();
+    pricingState.loading = null;
+    return pricingState;
+  })().catch((error) => {
+    pricingState.loading = null;
+    throw error;
+  });
+  return pricingState.loading;
+}
+
+function findCost(provider, model) {
+  if (!pricingState.index) return null;
+  const bucket = pricingState.byProvider.get(provider);
+  if (bucket && bucket.has(model)) return bucket.get(model);
+  if (pricingState.index.has(model)) return pricingState.index.get(model);
+  const lower = String(model || "").toLowerCase();
+  const stripped = lower.replace(/-\d{6}$/, "");
+  for (const [mid, cost] of pricingState.index) {
+    const key = mid.toLowerCase();
+    if (key === lower || key === stripped) return cost;
+  }
+  return null;
+}
+
+function recordUsage(options, usage) {
+  const sid = options && options.sessionId ? String(options.sessionId) : "__global__";
+  const provider = String((options && options.provider) || "");
+  const model = String((options && options.model) || "");
+  const key = provider + "/" + model;
+  let bucket = usageBySession.get(sid);
+  if (!bucket) {
+    bucket = new Map();
+    usageBySession.set(sid, bucket);
+  }
+  const cached = Number(usage.cacheReadTokens || 0) || 0;
+  const written = Number(usage.cacheWriteTokens || 0) || 0;
+  const totalInput = Number(usage.inputTokens || 0) || 0;
+  const uncached = Number.isFinite(Number(usage.uncachedInputTokens))
+    ? Number(usage.uncachedInputTokens)
+    : Math.max(totalInput - cached - written, 0);
+  const output = Number(usage.outputTokens || 0) || 0;
+  const row = bucket.get(key) || { provider, model, uncached: 0, cached: 0, written: 0, output: 0, requests: 0 };
+  row.uncached += uncached;
+  row.cached += cached;
+  row.written += written;
+  row.output += output;
+  row.requests += 1;
+  bucket.set(key, row);
+  scheduleUsageSave();
+}
+
+function currentUsageBucket(sessionId) {
+  if (sessionId && usageBySession.has(String(sessionId))) return usageBySession.get(String(sessionId));
+  const global = usageBySession.get("__global__");
+  if (global) return global;
+  if (usageBySession.size === 1) return [...usageBySession.values()][0];
+  return null;
+}
+
+function sessionSpend(sessionId) {
+  const bucket = currentUsageBucket(sessionId);
+  if (!bucket || bucket.size === 0) return null;
+  let usd = 0;
+  let priced = true;
+  let unknownModels = 0;
+  const tokens = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, total: 0 };
+  const models = [];
+  for (const row of bucket.values()) {
+    tokens.input += row.uncached;
+    tokens.cacheRead += row.cached;
+    tokens.cacheWrite += row.written;
+    tokens.output += row.output;
+    const total = row.uncached + row.cached + row.written + row.output;
+    tokens.total += total;
+    const cost = findCost(row.provider, row.model);
+    let rowUsd = null;
+    if (cost) {
+      rowUsd = (row.uncached * cost.input + row.cached * cost.cacheRead + row.written * cost.cacheWrite + row.output * cost.output) / 1e6;
+      usd += rowUsd;
+    } else {
+      priced = false;
+      unknownModels += 1;
+    }
+    models.push({
+      provider: row.provider,
+      model: row.model,
+      tokens: total,
+      requests: row.requests,
+      usd: rowUsd === null ? null : Math.round(rowUsd * 1e6) / 1e6,
+    });
+  }
+  return {
+    usd: Math.round(usd * 1e6) / 1e6,
+    cny: Math.round(usd * CNY_PER_USD * 100) / 100,
+    priced,
+    unknownModels,
+    tokens,
+    models,
+    pricingLoaded: Boolean(pricingState.index),
+  };
+}
+
 // ── 厂商识别 ──────────────────────────────────────────────
 /** 已知厂商的 baseURL 关键字 → 厂商 id */
 const URL_VENDOR_RULES = [
@@ -662,9 +844,15 @@ export const __test = {
   humanizeError,
   normalizePin,
   vendorFromUrl,
+  findCost,
+  loadPricing,
+  sessionSpend,
+  recordUsage,
 };
 
 export function apply(ctx) {
+  hydrateUsage();
+  void loadPricing().catch(() => {});
   // 把路由 token 注入 index.html，浏览器端才能带上来
   ctx.effect(() => {
     if (!ctx.webServer || typeof ctx.webServer.tapIndex !== "function") return () => {};
@@ -692,7 +880,24 @@ export function apply(ctx) {
         } catch {
           /* 记录失败不影响请求 */
         }
-        return next();
+        const upstream = next();
+        return (async function* () {
+          let usage = null;
+          try {
+            for await (const chunk of upstream) {
+              if (chunk && chunk.type === "usage" && chunk.usage) usage = chunk.usage;
+              yield chunk;
+            }
+          } finally {
+            if (usage) {
+              try {
+                recordUsage(options, usage);
+              } catch {
+                /* 记账失败不影响请求 */
+              }
+            }
+          }
+        })();
       }),
     "dsh-multi-balance: llm stream selection tap",
   );
@@ -720,6 +925,7 @@ export function apply(ctx) {
               providers,
               config: maskedConfig(config),
               current: currentSelection(ctx, sessionId, config, hint),
+              spend: sessionSpend(sessionId),
               at: Date.now(),
             });
           } catch (error) {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 — 2026-12-12
+
+- **Session spend**: the pill now shows how much the current conversation has cost, for
+  every vendor, not just DeepSeek. Tokens are counted from real `llm/stream` usage and
+  priced with the [models.dev](https://models.dev) catalog (USD → CNY at 7.2); sessions
+  with no catalog entry fall back to showing token counts only.
+- The details panel gains a "session usage" block: input / cache-read / output tokens,
+  the estimate in CNY and USD, and a per-model breakdown.
+- Token counters are persisted to `~/.dsh/multi-balance/usage.json` (0600), so the number
+  survives a DSH restart instead of resetting to zero.
+
 ## 1.0.0 — 2026-12-11
 
 First public release.

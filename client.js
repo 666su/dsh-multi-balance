@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.0.0";
+    const VERSION = "1.1.0";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -56,6 +56,21 @@ window.__ModuleLoader__.load({
       const symbol = currencyOrUnit === "USD" ? "$" : "¥";
       if (!Number.isFinite(value)) return symbol + amount;
       return symbol + value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /** 12.3k / 1.2M 这种易读的 token 数。 */
+    function fmtTokens(n) {
+      const value = Number(n) || 0;
+      if (value >= 1e6) return (value / 1e6).toFixed(2) + "M";
+      if (value >= 1e3) return (value / 1e3).toFixed(1) + "k";
+      return String(value);
+    }
+
+    /** 本会话花费：有价目就显示人民币估算，没有就退回 token 数。 */
+    function spendText(spend) {
+      if (!spend || !spend.tokens || !spend.tokens.total) return null;
+      if (spend.priced) return "≈¥" + Number(spend.cny || 0).toFixed(2);
+      return fmtTokens(spend.tokens.total) + " tok";
     }
 
     /** 把各家 detail 里的金额字段整理成"标签: 数值"行，最多 6 行。 */
@@ -312,10 +327,18 @@ window.__ModuleLoader__.load({
           }
         }
 
-        if (vendor === "deepseek" || vendor === null) {
-          if (sessionCostReading !== null) {
-            const peak = peakNow(Date.now());
-            parts.push(h("span", { key: "cost", title: "本会话估算花费" }, (peak ? "峰时" : "谷时") + " · 本次 " + costText(sessionCostReading)));
+        const spend = host && host.spend ? host.spend : null;
+        const tokSuffix = spend && spend.tokens ? " · " + fmtTokens(spend.tokens.total) + " tok" : "";
+        if (vendor === "deepseek" && sessionCostReading !== null) {
+          const peak = peakNow(Date.now());
+          parts.push(h("span", { key: "cost", title: "本会话花费（DeepSeek 逐请求计价）" }, (peak ? "峰时" : "谷时") + " · 本次 " + costText(sessionCostReading) + tokSuffix));
+        } else {
+          const label = spendText(spend);
+          if (label) {
+            parts.push(h("span", {
+              key: "cost",
+              title: "本会话估算：" + (spend.priced ? "$" + Number(spend.usd || 0).toFixed(4) + "（按 models.dev 价目 × 实际 token）" : "该模型不在价目表内，仅显示 token 数"),
+            }, "本次 " + label + " · " + fmtTokens(spend.tokens.total) + " tok"));
           }
         }
 
@@ -450,6 +473,26 @@ window.__ModuleLoader__.load({
               host && host.current && host.current.provider
                 ? h("div", { key: "cur", style: { opacity: 0.6, marginBottom: 4 } },
                     "当前：" + host.current.provider + (host.current.model ? " / " + host.current.model : "") + " → " + (host.current.vendor || "未匹配"))
+                : null,
+              (host && host.spend)
+                ? h("div", { key: "spend", style: { marginTop: 6, paddingTop: 6, borderTop: "1px solid color-mix(in srgb, currentColor 15%, transparent)", display: "grid", gap: 2 } }, [
+                    h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 16 } }, [
+                      h("span", { key: "l", style: { fontWeight: 600 } }, "本会话用量"),
+                      h("span", { key: "v", style: { color: host.spend.priced ? "#0aa06e" : "inherit" } },
+                        host.spend.priced ? "≈¥" + Number(host.spend.cny || 0).toFixed(2) + "（$" + Number(host.spend.usd || 0).toFixed(4) + "）" : fmtTokens(host.spend.tokens.total) + " tok"),
+                    ]),
+                    h("div", { key: "t", style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.65 } }, [
+                      h("span", { key: "l" }, "输入 / 缓存读 / 输出"),
+                      h("span", { key: "v" },
+                        fmtTokens(host.spend.tokens.input) + " / " + fmtTokens(host.spend.tokens.cacheRead) + " / " + fmtTokens(host.spend.tokens.output)),
+                    ]),
+                    ...(host.spend.models || []).map((row) =>
+                      h("div", { key: "m-" + row.provider + "-" + row.model, style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.6 } }, [
+                        h("span", { key: "l" }, row.model),
+                        h("span", { key: "v" }, row.usd === null ? fmtTokens(row.tokens) + " tok" : "$" + Number(row.usd).toFixed(4)),
+                      ]),
+                    ),
+                  ])
                 : null,
               ...panelRows,
             ])
