@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0 — 2026-12-12
+
+- **Tencent Cloud and Baidu AI Cloud price tables bundled.** 37 TokenHub models (Hy4 flash / Hy4 /
+  Hy3 / hy-mt3 series / DeepSeek on Tencent …) and ERNIE-5.5-Flash, ERNIE-Light-DT, ERNIE 5.1 are
+  now priced in CNY from the vendors' own billing pages.
+- Coverage now: Volcengine Ark (full page), DeepSeek official, Alibaba Cloud Bailian (24 models),
+  Zhipu GLM (28 models), Tencent TokenHub (37 models), Baidu Qianfan (3 flagship models).
+- Kimi's price table is rendered client-side and exposes no numbers in the page text, so it still
+  falls back to models.dev; everything unpriced degrades to token-only display.
+
 ## 1.4.0 — 2026-12-12
 
 - **More official price tables.** Alibaba Cloud Bailian (24 models parsed from

@@ -209,6 +209,206 @@ const BUILTIN_PRICES = {
         "output": 8.0
     }
 },
+  // 腾讯云 TokenHub（元/百万 token；来源 cloud.tencent.com/document/product/1823/130055）
+  tencent: {
+    "hy4-flash": {
+        "input": 0.5,
+        "output": 2.0,
+        "cacheRead": 0.02
+    },
+    "hy4": {
+        "input": 6.0,
+        "output": 18.0,
+        "cacheRead": 0.3
+    },
+    "hy4-preview": {
+        "input": 6.0,
+        "output": 18.0,
+        "cacheRead": 0.3
+    },
+    "hy3": {
+        "input": 1.0,
+        "output": 4.0,
+        "cacheRead": 0.25
+    },
+    "hy-mt3-pro": {
+        "input": 0.5,
+        "output": 2.0
+    },
+    "hy-mt3-plus": {
+        "input": 0.5,
+        "output": 2.0
+    },
+    "hy-mt3-lite": {
+        "input": 0.3,
+        "output": 1.2
+    },
+    "hunyuan-role-latest": {
+        "input": 2.4,
+        "output": 9.6
+    },
+    "hy-role": {
+        "input": 2.4,
+        "output": 9.6
+    },
+    "deepseek-v4-1-flash-economy": {
+        "input": 0.8,
+        "output": 3.2,
+        "cacheRead": 0.016
+    },
+    "deepseek-v4-flash-202605": {
+        "input": 1.0,
+        "output": 4.0,
+        "cacheRead": 0.02
+    },
+    "deepseek-v4-pro-202606": {
+        "input": 4.5,
+        "output": 13.5,
+        "cacheRead": 0.15
+    },
+    "deepseek-v4-pro-0813": {
+        "input": 4.5,
+        "output": 13.5,
+        "cacheRead": 0.15
+    },
+    "deepseek-v4-1-flash-1017": {
+        "input": 1.0,
+        "output": 4.0,
+        "cacheRead": 0.02
+    },
+    "deepseek-v4-1-flash": {
+        "input": 1.0,
+        "output": 4.0,
+        "cacheRead": 0.02
+    },
+    "deepseek-v4-pro": {
+        "input": 12.0,
+        "output": 24.0,
+        "cacheRead": 1.0
+    },
+    "glm-5-4": {
+        "input": 10.07524,
+        "output": 31.66504,
+        "cacheRead": 1.871116
+    },
+    "glm-5-3": {
+        "input": 10.07524,
+        "output": 31.66504,
+        "cacheRead": 1.871116
+    },
+    "glm-5-3-flash": {
+        "input": 1.07949,
+        "output": 3.5983,
+        "cacheRead": 0.215898
+    },
+    "glm-5-3-flashx": {
+        "input": 2.66,
+        "output": 9.0,
+        "cacheRead": 0.54
+    },
+    "glm-5-2": {
+        "input": 10.254,
+        "output": 32.2282,
+        "cacheRead": 1.9044
+    },
+    "kimi-k3-1-pro-highspeed": {
+        "input": 29.299,
+        "output": 146.493,
+        "cacheRead": 1.465
+    },
+    "kimi-k3-1-pro": {
+        "input": 14.649,
+        "output": 73.247,
+        "cacheRead": 1.465
+    },
+    "kimi-k3": {
+        "input": 21.974,
+        "output": 109.869,
+        "cacheRead": 2.197
+    },
+    "kimi-k2-8-preview": {
+        "input": 6.5,
+        "output": 27.0,
+        "cacheRead": 1.7
+    },
+    "kimi-k2-7-code-highspeed": {
+        "input": 13.0,
+        "output": 54.0,
+        "cacheRead": 2.6
+    },
+    "kimi-k2-7-code": {
+        "input": 6.5,
+        "output": 27.0,
+        "cacheRead": 1.3
+    },
+    "kimi-k2-6": {
+        "input": 6.5,
+        "output": 27.0,
+        "cacheRead": 1.1
+    },
+    "minimax-m4": {
+        "input": 5.7572,
+        "output": 22.3093,
+        "cacheRead": 0.3598
+    },
+    "minimax-m3-1-flash": {
+        "input": 1.0795,
+        "output": 4.3179,
+        "cacheRead": 0.1079
+    },
+    "minimax-m3": {
+        "input": 2.1,
+        "output": 8.4,
+        "cacheRead": 0.42
+    },
+    "mimo-v2-6-pro": {
+        "input": 3.1305,
+        "output": 6.261,
+        "cacheRead": 0.0259
+    },
+    "mimo-v2-6-flash": {
+        "input": 1.0075,
+        "output": 2.015,
+        "cacheRead": 0.0202
+    },
+    "mimo-v2-5-pro": {
+        "input": 3.1862,
+        "output": 6.3724,
+        "cacheRead": 0.0264
+    },
+    "step-5": {
+        "input": 7.11663,
+        "output": 19.2149,
+        "cacheRead": 0.71166
+    },
+    "step-5-preview": {
+        "input": 7.197,
+        "output": 19.431,
+        "cacheRead": 0.36
+    },
+    "qwen3-5-plus": {
+        "input": 2.936,
+        "output": 17.614,
+        "cacheRead": 0.294
+    }
+},
+  // 百度智能云千帆（元/百万 token，取高峰档；来源 cloud.baidu.com/doc/qianfan/s/wmh4sv6ya）
+  baidu: {
+    "ernie-5-5-flash": {
+        "input": 2.0,
+        "output": 8.0,
+        "cacheRead": 0.2
+    },
+    "ernie-light-dt": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 0.8
+    },
+    "ernie-5-1": {
+        "input": 4.0,
+        "output": 18.0
+    }
+},
   // 智谱 GLM（元/百万 token，取第一档；来源 docs.bigmodel.cn/cn/guide/start/pricing）
   zhipu: {
     "glm-5-4": {
@@ -357,6 +557,8 @@ const VENDOR_PRICE_LABEL = {
   deepseek: "DeepSeek 官方价",
   aliyun: "阿里云百炼官方价",
   zhipu: "智谱官方价",
+  tencent: "腾讯云 TokenHub 官方价",
+  baidu: "百度千帆官方价",
 };
 
 /** 模型名归一化：小写、去日期后缀、点/下划线转短横。 */
