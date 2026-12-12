@@ -83,20 +83,53 @@ const CNY_PER_USD = 7.2;
 const pricingState = { at: 0, index: null, byProvider: null, loading: null };
 
 /**
- * 内置官方价目（人民币 / 百万 token）。优先于 models.dev。
- * input = 缓存未命中输入价，cacheRead = 缓存命中价，output = 输出价。
- * peakMultiple = 高峰时段倍数（火山方舟与 DeepSeek 官方均按北京时间工作日 09–12、14–18 翻倍）。
+ * 内置官方价目（人民币 / 百万 token，取各厂商官网）。
+ * input = 缓存未命中输入价，cacheRead = 缓存命中价，output = 输出价；
+ * peak = 高峰倍数（火山方舟与 DeepSeek 官方均按北京时间工作日 09–12、14–18 翻倍）。
+ * 同一模型在不同厂商价格不同，所以按「厂商 → 模型」两级索引。
+ * 火山方舟数据来源：https://docs.volcengine.com/docs/ark/model-pricing
+ * DeepSeek 数据来源：https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
  */
 const BUILTIN_PRICES = {
-  // 火山方舟（空闲价；高峰 x2）
-  "deepseek-v4-1-flash-261017": { input: 1, cacheRead: 0.02, output: 4, peakMultiple: 2, currency: "CNY", source: "火山方舟官方价" },
-  "deepseek-v4-1-flash-260910": { input: 1, cacheRead: 0.02, output: 4, peakMultiple: 2, currency: "CNY", source: "火山方舟官方价" },
-  // DeepSeek 官方（空闲价；高峰 x2）
-  "deepseek-flash": { input: 1, cacheRead: 0.02, output: 2, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
-  "deepseek-v4-flash": { input: 1, cacheRead: 0.02, output: 2, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
-  "deepseek-v4-pro": { input: 3, cacheRead: 0.025, output: 6, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
-  "deepseek-v4-pro-0813": { input: 3, cacheRead: 0.025, output: 6, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
+  ark: {
+    "deepseek-v4-1-flash": { input: 1, cacheRead: 0.02, output: 4, peak: 2 },
+    "deepseek-v4-1-flash-economy": { input: 0.8, cacheRead: 0.016, output: 3.2, peak: 2 },
+    "deepseek-v4-pro": { input: 9, cacheRead: 0.3, output: 27 },
+    "deepseek-v4-flash": { input: 3, cacheRead: 0.1, output: 9 },
+    "doubao-seed-evolving": { input: 6, cacheRead: 1.2, output: 30 },
+    "doubao-seed-2-1-pro": { input: 6, cacheRead: 1.2, output: 30 },
+    "doubao-seed-2-1-lite": { input: 0.8, cacheRead: 0.16, output: 2.7 },
+    "doubao-seed-2-1-turbo": { input: 3, cacheRead: 0.6, output: 15 },
+    "doubao-seed-2-0-pro": { input: 3.2, cacheRead: 0.64, output: 16 },
+    "doubao-seed-2-0-lite": { input: 0.6, cacheRead: 0.12, output: 3.6 },
+    "doubao-seed-2-0-mini": { input: 0.2, cacheRead: 0.04, output: 2 },
+    "doubao-seed-character": { input: 0.8, cacheRead: 0.16, output: 2 },
+    "doubao-seed-translation": { input: 1.2, output: 3.6 },
+    "glm-5-4": { input: 8, cacheRead: 2, output: 28 },
+    "glm-5-3-flash": { input: 0.8, cacheRead: 0.23, output: 2.8 },
+    "glm-5-2": { input: 8, cacheRead: 2, output: 28 },
+    "kimi-k3-1-pro": { input: 13, cacheRead: 1.3, output: 68 },
+  },
+  deepseek: {
+    "deepseek-flash": { input: 1, cacheRead: 0.02, output: 2, peak: 2 },
+    "deepseek-v4-flash": { input: 1, cacheRead: 0.02, output: 2, peak: 2 },
+    "deepseek-v4-pro": { input: 3, cacheRead: 0.025, output: 6, peak: 2 },
+  },
 };
+
+const VENDOR_PRICE_LABEL = {
+  ark: "火山方舟官方价",
+  deepseek: "DeepSeek 官方价",
+};
+
+/** 模型名归一化：小写、去日期后缀、点/下划线转短横。 */
+function normalizeModel(model) {
+  return String(model || "")
+    .toLowerCase()
+    .replace(/^.*\//, "")
+    .replace(/-(\d{6})$/, "")
+    .replace(/[._]/g, "-");
+}
 
 /** 北京时间工作日 09:00–12:00、14:00–18:00 为高峰（周末全天空闲）。 */
 function isPeakNow(ms) {
@@ -215,18 +248,23 @@ async function loadPricing() {
 function findCost(provider, model, config) {
   const custom = userPrice(provider, model, config);
   if (custom) return custom;
-  const builtin = BUILTIN_PRICES[model] || BUILTIN_PRICES[String(model || "").replace(/-\d{6}$/, "")];
-  if (builtin) {
+
+  const vendor = providerVendor(provider, model, config);
+  const norm = normalizeModel(model);
+  const table = vendor ? BUILTIN_PRICES[vendor] : null;
+  const official = table ? table[norm] || table[String(model || "").toLowerCase()] : null;
+  if (official) {
     return {
-      input: builtin.input,
-      cacheRead: builtin.cacheRead,
-      cacheWrite: builtin.cacheWrite ?? builtin.input,
-      output: builtin.output,
-      peakMultiple: builtin.peakMultiple || 1,
-      currency: builtin.currency || "CNY",
-      source: builtin.source,
+      input: official.input,
+      cacheRead: official.cacheRead ?? official.input,
+      cacheWrite: official.cacheWrite ?? official.input,
+      output: official.output ?? official.input,
+      peakMultiple: official.peak || 1,
+      currency: "CNY",
+      source: VENDOR_PRICE_LABEL[vendor] || "官方价",
     };
   }
+
   if (!pricingState.index) return null;
   const bucket = pricingState.byProvider.get(provider);
   let hit = bucket && bucket.has(model) ? bucket.get(model) : null;

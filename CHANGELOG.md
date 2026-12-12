@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 — 2026-12-12
+
+- **Official price tables bundled.** Volcengine Ark's full model-pricing page is embedded
+  (DeepSeek-V4.1-Flash / economy, DeepSeek-V4-Pro / Flash, Doubao-Seed-Evolving, 2.1 pro / lite /
+  turbo, 2.0 pro / lite / mini, Character, Translation, GLM-5.4 / 5.3-Flash / 5.2, Kimi-K3.1-Pro),
+  plus DeepSeek official Flash / Pro. Prices are CNY per million tokens, taken from the vendors'
+  own pricing pages.
+- Pricing is now resolved **per vendor and per model**, because the same model costs different
+  money on different platforms (V4-Pro is ¥9/¥27 on Volcengine but ¥3/¥6 on DeepSeek official).
+- Peak multiplier (×2, Beijing Mon–Fri 09–12 / 14–18) is applied from the bundled table.
+- The manual price editor is gone: nothing to configure, the table is the source of truth.
+  Anything not covered falls through to models.dev, and then to token-only display.
+
 ## 1.2.0 — 2026-12-12
 
 - **Per-model pricing.** Spend is now priced model by model instead of one catalogue for everything:
