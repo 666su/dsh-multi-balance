@@ -600,6 +600,8 @@ function userPrice(provider, model, config) {
   };
 }
 const usageBySession = new Map();
+/** sessionId -> 最近一次产生 token 的时间戳（毫秒）。 */
+const lastActiveBySession = new Map();
 const USAGE_FILE = join(CONFIG_DIR, "usage.json");
 let usageSaveTimer = null;
 
@@ -610,6 +612,10 @@ function hydrateUsage() {
       const bucket = new Map();
       for (const [key, row] of Object.entries(rows || {})) {
         if (!row || typeof row !== "object") continue;
+        if (key === "_lastActive") {
+          lastActiveBySession.set(String(sid), Number(row) || 0);
+          continue;
+        }
         bucket.set(key, {
           provider: String(row.provider || ""),
           model: String(row.model || ""),
@@ -635,7 +641,7 @@ function scheduleUsageSave() {
     try {
       const out = {};
       for (const [sid, bucket] of usageBySession) {
-        out[sid] = {};
+        out[sid] = { _lastActive: lastActiveBySession.get(sid) || 0 };
         for (const [key, row] of bucket) out[sid][key] = row;
       }
       mkdirSync(CONFIG_DIR, { recursive: true });
@@ -743,15 +749,27 @@ function recordUsage(options, usage) {
   row.output += output;
   row.requests += 1;
   bucket.set(key, row);
+  lastActiveBySession.set(sid, Date.now());
   scheduleUsageSave();
 }
 
 function currentUsageBucket(sessionId) {
-  if (sessionId && usageBySession.has(String(sessionId))) return usageBySession.get(String(sessionId));
+  const key = sessionId ? String(sessionId) : "";
+  if (key && usageBySession.has(key)) return usageBySession.get(key);
   const global = usageBySession.get("__global__");
   if (global) return global;
   if (usageBySession.size === 1) return [...usageBySession.values()][0];
-  return null;
+  // 多次重启会留下多个会话：退回「最近一次产生 token 的那个」
+  let best = null;
+  let bestAt = -1;
+  for (const [sid, bucket] of usageBySession) {
+    const at = lastActiveBySession.get(sid) || 0;
+    if (at >= bestAt) {
+      bestAt = at;
+      best = bucket;
+    }
+  }
+  return best;
 }
 
 function sessionSpend(sessionId, config) {

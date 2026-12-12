@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1 — 2026-12-12
+
+- Fix: after several restarts the usage store contains more than one session, and `/status` only
+  served an exact session-id match, so the pill showed nothing. It now falls back to the session
+  that produced tokens most recently.
+
 ## 1.5.0 — 2026-12-12
 
 - **Tencent Cloud and Baidu AI Cloud price tables bundled.** 37 TokenHub models (Hy4 flash / Hy4 /
