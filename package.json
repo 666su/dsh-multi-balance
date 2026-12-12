@@ -1,8 +1,9 @@
 {
   "name": "dsh-multi-balance",
-  "version": "1.1.2",
-  "description": "Composer-dock balance pill for DeepSeek Harness: shows the account balance and session spend of the vendor your current conversation is using.",
+  "version": "1.2.0",
+  "private": true,
   "type": "module",
+  "description": "Composer-dock balance pill for DeepSeek Harness: shows the account balance and per-model session spend of the vendor your current conversation is using.",
   "main": "index.js",
   "exports": {
     ".": "./index.js",
@@ -13,38 +14,11 @@
     "index.js",
     "client.js",
     "cordis.patch.yml",
-    "README.md",
-    "README.zh-CN.md",
-    "LICENSE"
+    "README.md"
   ],
-  "keywords": [
-    "dsh",
-    "dsh-plugin",
-    "deepseek-harness",
-    "balance",
-    "billing",
-    "volcengine",
-    "aliyun",
-    "tencent-cloud",
-    "baidu-cloud",
-    "kimi",
-    "moonshot",
-    "zhipu",
-    "glm"
-  ],
-  "author": "666su",
   "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/666su/dsh-multi-balance.git"
-  },
-  "homepage": "https://github.com/666su/dsh-multi-balance#readme",
-  "bugs": {
-    "url": "https://github.com/666su/dsh-multi-balance/issues"
-  },
   "engines": {
-    "node": ">=20",
-    "dsh": ">=0.2.0"
+    "node": ">=20"
   },
   "dsh": {
     "bundle": {

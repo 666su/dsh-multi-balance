@@ -73,6 +73,17 @@ dsh plugin --profile desktop add github:666su/dsh-multi-balance
 点一下余额条，会弹出（跟随主题的半透明）面板：列出**所有已配置厂商**（含 DeepSeek 的
 充值 / 赠送拆分），以及接口能拿到的现金 / 信控 / 冻结，右上角可刷新。
 
+## 定价
+
+会话花费是**按模型逐个计价**的，而不是所有模型一个价：
+
+1. 插件页里你自己填的价格（JSON，键写 `provider/model` 或 `model`）；
+2. 内置的官方价：火山方舟与 DeepSeek 官方的 Flash / Pro，并按北京时间工作日 09:00–12:00、14:00–18:00 自动翻倍；
+3. [models.dev](https://models.dev) 目录价（美元，按 7.2 折算）；
+4. 都没有就只显示 token 数，不瞎估。
+
+价格单位是「元 / 百万 token」，其中 `input` 指缓存未命中输入价，`cacheRead` 指缓存命中价。
+
 ## 权限
 
 都用只读凭证。建议策略：

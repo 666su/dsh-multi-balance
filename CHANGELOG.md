@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 — 2026-12-12
+
+- **Per-model pricing.** Spend is now priced model by model instead of one catalogue for everything:
+  a built-in table carries the official idle prices for Volcengine Ark and DeepSeek official
+  (Flash / Pro), doubled automatically inside Beijing peak hours (Mon–Fri 09–12, 14–18), and any
+  model can be overridden from the settings page.
+- **Price editor** in the plugin page: a JSON box keyed by `provider/model` or `model`, with
+  `input` / `cacheRead` / `cacheWrite` / `output` in CNY per million tokens and an optional
+  `peakMultiple`.
+- Lookup order is user prices → built-in official prices → models.dev → token-only.
+- The details panel now shows each model's share in CNY together with where its price came from
+  (`自定义价` / `火山方舟官方价` / `DeepSeek 官方价` / `models.dev`), and whether the total was
+  billed at peak or idle rates.
+
 ## 1.1.2 — 2026-12-12
 
 - Custom-provider keywords are now editable **per vendor** (Volcengine, Alibaba Cloud, Tencent

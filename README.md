@@ -78,6 +78,18 @@ Zhipu (`zhipu`, `bigmodel`, `glm`). Leave a box empty to keep its defaults.
 Click the pill: a theme-aware panel lists **every configured vendor** (DeepSeek's recharged/granted
 split included) with cash / credit / freeze figures where the API exposes them, plus a refresh button.
 
+## Pricing
+
+Session spend is priced **per model**, not with one catalogue for everything:
+
+1. prices you set on the plugin page (JSON, keyed by `provider/model` or `model`),
+2. built-in official prices for Volcengine Ark and DeepSeek official (Flash / Pro), doubled inside
+   Beijing peak hours (Mon–Fri 09:00–12:00 and 14:00–18:00),
+3. the [models.dev](https://models.dev) catalogue (USD, converted at 7.2),
+4. otherwise the pill falls back to showing tokens only.
+
+Prices are per million tokens; `input` means cache-miss input, `cacheRead` the hit price.
+
 ## Permissions
 
 Use read-only credentials. Suggested policies:

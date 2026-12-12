@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.1.2";
+    const VERSION = "1.2.0";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -490,7 +490,7 @@ window.__ModuleLoader__.load({
                     h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 16 } }, [
                       h("span", { key: "l", style: { fontWeight: 600 } }, "本会话用量"),
                       h("span", { key: "v", style: { color: host.spend.priced ? "#0aa06e" : "inherit" } },
-                        host.spend.priced ? "≈¥" + Number(host.spend.cny || 0).toFixed(2) + "（$" + Number(host.spend.usd || 0).toFixed(4) + "）" : fmtTokens(host.spend.tokens.total) + " tok"),
+                        host.spend.priced ? "¥" + Number(host.spend.cny || 0).toFixed(3) + (host.spend.peak ? "（高峰价）" : "（空闲价）") : fmtTokens(host.spend.tokens.total) + " tok"),
                     ]),
                     h("div", { key: "t", style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.65 } }, [
                       h("span", { key: "l" }, "输入 / 缓存读 / 输出"),
@@ -500,7 +500,9 @@ window.__ModuleLoader__.load({
                     ...(host.spend.models || []).map((row) =>
                       h("div", { key: "m-" + row.provider + "-" + row.model, style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.6 } }, [
                         h("span", { key: "l" }, row.model),
-                        h("span", { key: "v" }, row.usd === null ? fmtTokens(row.tokens) + " tok" : "$" + Number(row.usd).toFixed(4)),
+                        h("span", { key: "v" }, row.cny === null || row.cny === undefined
+                          ? fmtTokens(row.tokens) + " tok"
+                          : "¥" + Number(row.cny).toFixed(4) + (row.source ? " · " + row.source : "")),
                       ]),
                     ),
                   ])
@@ -529,6 +531,7 @@ window.__ModuleLoader__.load({
       return function MultiBalanceSettings() {
         const [form, setForm] = React.useState({});
         const [aliases, setAliases] = React.useState({});
+        const [pricesText, setPricesText] = React.useState("{}");
         const [masked, setMasked] = React.useState(null);
         const [providers, setProviders] = React.useState([]);
         const [current, setCurrent] = React.useState(null);
@@ -544,6 +547,7 @@ window.__ModuleLoader__.load({
             setProviders(status.providers || []);
             setCurrent(status.current || null);
             setAliases((status.config && status.config.aliases) || {});
+            setPricesText(JSON.stringify((status.config && status.config.prices) || {}, null, 2));
           } catch (error) {
             const text = error && error.message ? error.message : String(error);
             setMessage(text);
@@ -584,7 +588,15 @@ window.__ModuleLoader__.load({
 
         const submit = async (event) => {
           event.preventDefault();
-          const patch = { aliases };
+          let prices = {};
+          try {
+            prices = pricesText.trim() === "" ? {} : JSON.parse(pricesText);
+          } catch (error) {
+            setState("error");
+            setMessage("价格 JSON 解析失败：" + (error && error.message ? error.message : String(error)));
+            return;
+          }
+          const patch = { aliases, prices };
           for (const [providerId, fields] of Object.entries(form)) patch[providerId] = fields;
           await save(patch);
           setForm({});
@@ -664,6 +676,18 @@ window.__ModuleLoader__.load({
                 }),
               ]),
             ),
+          ]),
+          h("div", { key: "prices", style: { display: "grid", gap: 6, padding: "10px 12px", border: "1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.35))", borderRadius: 8 } }, [
+            h("div", { key: "t", style: { fontWeight: 600 } }, "模型价格（人民币 / 百万 token，可覆盖内置价）"),
+            h("div", { key: "h", style: { fontSize: 12, opacity: 0.65 } },
+              "键写 \"provider/model\" 或只写 \"model\"。字段：input（缓存未命中）、cacheRead（缓存命中）、cacheWrite、output，可选 peakMultiple（高峰倍数，默认 1）。内置了火山方舟与 DeepSeek 官方的 Flash/Pro 价，其余模型自动取 models.dev。"),
+            h("textarea", {
+              key: "ta",
+              value: pricesText,
+              spellCheck: false,
+              onChange: (e) => setPricesText(e.target.value),
+              style: { width: "100%", minHeight: 120, padding: "8px", borderRadius: 6, border: "1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.4))", background: "var(--dsw-alias-bg-l1, transparent)", color: "inherit", font: "12px/1.5 ui-monospace, Consolas, monospace" },
+            }),
           ]),
           providers.length === 0
             ? h("div", { key: "empty", style: { fontSize: 12, color: "var(--dsw-alias-label-error, #d14343)" } },

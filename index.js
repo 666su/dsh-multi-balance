@@ -81,6 +81,52 @@ const PRICING_URL = "https://models.dev/api.json";
 const PRICING_TTL_MS = 24 * 60 * 60 * 1000;
 const CNY_PER_USD = 7.2;
 const pricingState = { at: 0, index: null, byProvider: null, loading: null };
+
+/**
+ * 内置官方价目（人民币 / 百万 token）。优先于 models.dev。
+ * input = 缓存未命中输入价，cacheRead = 缓存命中价，output = 输出价。
+ * peakMultiple = 高峰时段倍数（火山方舟与 DeepSeek 官方均按北京时间工作日 09–12、14–18 翻倍）。
+ */
+const BUILTIN_PRICES = {
+  // 火山方舟（空闲价；高峰 x2）
+  "deepseek-v4-1-flash-261017": { input: 1, cacheRead: 0.02, output: 4, peakMultiple: 2, currency: "CNY", source: "火山方舟官方价" },
+  "deepseek-v4-1-flash-260910": { input: 1, cacheRead: 0.02, output: 4, peakMultiple: 2, currency: "CNY", source: "火山方舟官方价" },
+  // DeepSeek 官方（空闲价；高峰 x2）
+  "deepseek-flash": { input: 1, cacheRead: 0.02, output: 2, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
+  "deepseek-v4-flash": { input: 1, cacheRead: 0.02, output: 2, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
+  "deepseek-v4-pro": { input: 3, cacheRead: 0.025, output: 6, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
+  "deepseek-v4-pro-0813": { input: 3, cacheRead: 0.025, output: 6, peakMultiple: 2, currency: "CNY", source: "DeepSeek 官方价" },
+};
+
+/** 北京时间工作日 09:00–12:00、14:00–18:00 为高峰（周末全天空闲）。 */
+function isPeakNow(ms) {
+  const d = new Date(ms + 8 * 3600 * 1000);
+  const weekday = d.getUTCDay();
+  if (weekday === 0 || weekday === 6) return false;
+  const minute = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return (minute >= 9 * 60 && minute < 12 * 60) || (minute >= 14 * 60 && minute < 18 * 60);
+}
+
+/** 用户自定义价目：键可以是 "provider/model" 或 "model"。 */
+function userPrice(provider, model, config) {
+  const table = (config && config.prices) || {};
+  const exact = table[provider + "/" + model];
+  const byModel = table[model];
+  const entry = exact || byModel;
+  if (!entry || typeof entry !== "object") return null;
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : null);
+  const input = num(entry.input);
+  if (input === null) return null;
+  return {
+    input,
+    cacheRead: num(entry.cacheRead) ?? input,
+    cacheWrite: num(entry.cacheWrite) ?? input,
+    output: num(entry.output) ?? input,
+    peakMultiple: num(entry.peakMultiple) ?? 1,
+    currency: String(entry.currency || "CNY").toUpperCase() === "USD" ? "USD" : "CNY",
+    source: "自定义价",
+  };
+}
 const usageBySession = new Map();
 const USAGE_FILE = join(CONFIG_DIR, "usage.json");
 let usageSaveTimer = null;
@@ -166,18 +212,34 @@ async function loadPricing() {
   return pricingState.loading;
 }
 
-function findCost(provider, model) {
+function findCost(provider, model, config) {
+  const custom = userPrice(provider, model, config);
+  if (custom) return custom;
+  const builtin = BUILTIN_PRICES[model] || BUILTIN_PRICES[String(model || "").replace(/-\d{6}$/, "")];
+  if (builtin) {
+    return {
+      input: builtin.input,
+      cacheRead: builtin.cacheRead,
+      cacheWrite: builtin.cacheWrite ?? builtin.input,
+      output: builtin.output,
+      peakMultiple: builtin.peakMultiple || 1,
+      currency: builtin.currency || "CNY",
+      source: builtin.source,
+    };
+  }
   if (!pricingState.index) return null;
   const bucket = pricingState.byProvider.get(provider);
-  if (bucket && bucket.has(model)) return bucket.get(model);
-  if (pricingState.index.has(model)) return pricingState.index.get(model);
-  const lower = String(model || "").toLowerCase();
-  const stripped = lower.replace(/-\d{6}$/, "");
-  for (const [mid, cost] of pricingState.index) {
-    const key = mid.toLowerCase();
-    if (key === lower || key === stripped) return cost;
+  let hit = bucket && bucket.has(model) ? bucket.get(model) : null;
+  if (!hit && pricingState.index.has(model)) hit = pricingState.index.get(model);
+  if (!hit) {
+    const lower = String(model || "").toLowerCase();
+    const stripped = lower.replace(/-\d{6}$/, "");
+    for (const [mid, cost] of pricingState.index) {
+      const key = mid.toLowerCase();
+      if (key === lower || key === stripped) { hit = cost; break; }
+    }
   }
-  return null;
+  return hit ? { input: hit.input, cacheRead: hit.cacheRead, cacheWrite: hit.cacheWrite, output: hit.output, peakMultiple: 1, currency: "USD", source: "models.dev" } : null;
 }
 
 function recordUsage(options, usage) {
@@ -215,9 +277,11 @@ function currentUsageBucket(sessionId) {
   return null;
 }
 
-function sessionSpend(sessionId) {
+function sessionSpend(sessionId, config) {
   const bucket = currentUsageBucket(sessionId);
   if (!bucket || bucket.size === 0) return null;
+  const peak = isPeakNow(Date.now());
+  let cny = 0;
   let usd = 0;
   let priced = true;
   let unknownModels = 0;
@@ -230,11 +294,23 @@ function sessionSpend(sessionId) {
     tokens.output += row.output;
     const total = row.uncached + row.cached + row.written + row.output;
     tokens.total += total;
-    const cost = findCost(row.provider, row.model);
+    const price = findCost(row.provider, row.model, config);
+    let rowCny = null;
     let rowUsd = null;
-    if (cost) {
-      rowUsd = (row.uncached * cost.input + row.cached * cost.cacheRead + row.written * cost.cacheWrite + row.output * cost.output) / 1e6;
+    let source = null;
+    if (price) {
+      const mult = peak && price.peakMultiple > 1 ? price.peakMultiple : 1;
+      const base = (row.uncached * price.input + row.cached * price.cacheRead + row.written * price.cacheWrite + row.output * price.output) / 1e6;
+      if (price.currency === "USD") {
+        rowUsd = base * mult;
+        rowCny = rowUsd * CNY_PER_USD;
+      } else {
+        rowCny = base * mult;
+        rowUsd = rowCny / CNY_PER_USD;
+      }
+      cny += rowCny;
       usd += rowUsd;
+      source = price.source;
     } else {
       priced = false;
       unknownModels += 1;
@@ -244,14 +320,17 @@ function sessionSpend(sessionId) {
       model: row.model,
       tokens: total,
       requests: row.requests,
+      cny: rowCny === null ? null : Math.round(rowCny * 10000) / 10000,
       usd: rowUsd === null ? null : Math.round(rowUsd * 1e6) / 1e6,
+      source,
     });
   }
   return {
+    cny: Math.round(cny * 10000) / 10000,
     usd: Math.round(usd * 1e6) / 1e6,
-    cny: Math.round(usd * CNY_PER_USD * 100) / 100,
     priced,
     unknownModels,
+    peak,
     tokens,
     models,
     pricingLoaded: Boolean(pricingState.index),
@@ -726,6 +805,7 @@ function maskedConfig(config) {
   return {
     pin: normalizePin(config.pin),
     showDeepSeek: config.showDeepSeek === true,
+    prices: (config.prices && typeof config.prices === "object") ? config.prices : {},
     aliases: (() => {
       const out = {};
       for (const provider of PROVIDERS) {
@@ -744,6 +824,22 @@ function mergeConfig(current, patch) {
     if (typeof patch.pin === "string") next.pin = normalizePin(patch.pin);
     if (typeof patch.showMode === "string") next.pin = normalizePin(patch.showMode === "all" ? "all" : "auto");
     if (typeof patch.showDeepSeek === "boolean") next.showDeepSeek = patch.showDeepSeek;
+    if (patch.prices && typeof patch.prices === "object") {
+      const cleaned = {};
+      for (const [key, value] of Object.entries(patch.prices)) {
+        if (!value || typeof value !== "object") continue;
+        const input = Number(value.input);
+        if (!Number.isFinite(input)) continue;
+        const entry = { input };
+        for (const field of ["cacheRead", "cacheWrite", "output", "peakMultiple"]) {
+          const num = Number(value[field]);
+          if (Number.isFinite(num)) entry[field] = num;
+        }
+        if (typeof value.currency === "string") entry.currency = value.currency.toUpperCase() === "USD" ? "USD" : "CNY";
+        cleaned[String(key)] = entry;
+      }
+      next.prices = cleaned;
+    }
     if (patch.aliases && typeof patch.aliases === "object") {
       const merged = Object.assign({}, current.aliases || {});
       for (const provider of PROVIDERS) {
@@ -958,7 +1054,7 @@ export function apply(ctx) {
               providers,
               config: maskedConfig(config),
               current: currentSelection(ctx, sessionId, config, hint),
-              spend: sessionSpend(sessionId),
+              spend: sessionSpend(sessionId, config),
               at: Date.now(),
             });
           } catch (error) {
