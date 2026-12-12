@@ -9,7 +9,9 @@ A [DeepSeek Harness](https://github.com/deepseek-ai) plugin that puts a **single
 composer dock and keeps it pointed at the vendor your **current conversation** is actually using:
 switch the model, the pill switches with it. Click it to expand a per-provider breakdown.
 
-![The pill in the composer dock](docs/images/bar.png)
+![The pill in the composer dock](https://raw.githubusercontent.com/666su/dsh-multi-balance/main/docs/images/bar.png)
+
+_Illustrative mock-up — figures are placeholders._
 
 ## Why
 
@@ -65,9 +67,11 @@ Requires DSH ≥ 0.2.0 (client plugin support). Restart DSH after installing.
 ### Custom providers
 
 A self-declared provider (say `huoshan` pointing at `https://ark.cn-beijing.volces.com/api/v3`) is
-matched by provider id / model name against editable keyword lists — defaults include
-`volcengine`, `volces`, `ark`, `doubao`, `huoshan`, `ep-` for Volcengine and
-`aliyun`, `dashscope`, `bailian`, `qwen`, `tongyi` for Alibaba Cloud.
+matched by provider id / model name against **one editable keyword list per vendor**, so every
+supported vendor has its own box: Volcengine (`volcengine`, `volces`, `ark`, `doubao`, `huoshan`,
+`ep-`), Alibaba Cloud (`aliyun`, `dashscope`, `bailian`, `qwen`, `tongyi`), Tencent Cloud
+(`tencent`, `hunyuan`), Baidu AI Cloud (`baidu`, `qianfan`, `ernie`), Kimi (`moonshot`, `kimi`) and
+Zhipu (`zhipu`, `bigmodel`, `glm`). Leave a box empty to keep its defaults.
 
 ### Details panel
 

@@ -8,7 +8,9 @@
 一个 [DeepSeek Harness](https://github.com/deepseek-ai) 插件：在输入框下方放**一条**余额，
 并始终跟随你**当前对话**实际使用的厂商 —— 切模型，余额条跟着换。点一下展开各家明细。
 
-![输入框下方的余额条](docs/images/bar.png)
+![输入框下方的余额条](https://raw.githubusercontent.com/666su/dsh-multi-balance/main/docs/images/bar.png)
+
+_示意图，数字为占位值。_
 
 ## 为什么做这个
 
@@ -60,9 +62,11 @@ dsh plugin --profile desktop add github:666su/dsh-multi-balance
 ### 自定义厂商
 
 自己声明的 provider（比如 `huoshan` 指向 `https://ark.cn-beijing.volces.com/api/v3`）通过
-"provider id / 模型名关键字"匹配，关键字可在插件页改。默认包含火山的
-`volcengine`、`volces`、`ark`、`doubao`、`huoshan`、`ep-`，以及阿里云的
-`aliyun`、`dashscope`、`bailian`、`qwen`、`tongyi`。
+"provider id / 模型名关键字"匹配，**每家厂商各有一组可编辑的关键字**：火山
+（`volcengine`、`volces`、`ark`、`doubao`、`huoshan`、`ep-`）、阿里云
+（`aliyun`、`dashscope`、`bailian`、`qwen`、`tongyi`）、腾讯云（`tencent`、`hunyuan`）、
+百度智能云（`baidu`、`qianfan`、`ernie`）、Kimi（`moonshot`、`kimi`）、智谱（`zhipu`、`bigmodel`、`glm`）。
+留空表示沿用默认值。
 
 ### 明细面板
 

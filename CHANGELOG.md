@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.2 — 2026-12-12
+
+- Custom-provider keywords are now editable **per vendor** (Volcengine, Alibaba Cloud, Tencent
+  Cloud, Baidu AI Cloud, Kimi, Zhipu), not just for the first two. Empty means "use the built-in
+  defaults".
+- README screenshot replaced with an illustrative mock-up (no real balances).
+
 ## 1.1.1 — 2026-12-12
 
 - Refresh the balance a second time 1.5 s (and 6 s) after a turn ends, so the session

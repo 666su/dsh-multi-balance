@@ -282,13 +282,21 @@ function splitAliases(value) {
 }
 
 /** 把 DSH 的 provider id / 模型名映射到厂商 id。 */
+/** 取某厂商实际生效的关键字（用户配置优先，否则用内置默认）。 */
+function aliasesFor(provider, config) {
+  const configured = config && config.aliases ? config.aliases[provider.id] : undefined;
+  const text = typeof configured === "string" && configured.trim() !== "" ? configured : provider.defaultAliases || "";
+  return splitAliases(text);
+}
+
 function providerVendor(provider, model, config) {
   const hay = (String(provider || "") + " " + String(model || "")).toLowerCase().trim();
   if (hay === "") return null;
-  const custom = []
-    .concat(splitAliases(config && config.arkAliases).map((key) => [key, "ark"]))
-    .concat(splitAliases(config && config.aliyunAliases).map((key) => [key, "aliyun"]));
-  for (const [key, vendor] of custom) if (key && hay.includes(key)) return vendor;
+  for (const item of PROVIDERS) {
+    for (const key of aliasesFor(item, config)) {
+      if (key && hay.includes(key)) return item.id;
+    }
+  }
   for (const [re, vendor] of URL_VENDOR_RULES) if (re.test(hay)) return vendor;
   return null;
 }
@@ -544,6 +552,7 @@ const PROVIDERS = [
   {
     id: "ark",
     label: "火山方舟",
+    defaultAliases: "volcengine,volces,ark,doubao,huoshan,ep-",
     fields: [
       ["accessKey", "AccessKey"],
       ["secretKey", "SecretKey"],
@@ -553,6 +562,7 @@ const PROVIDERS = [
   {
     id: "aliyun",
     label: "阿里云",
+    defaultAliases: "aliyun,dashscope,bailian,qwen,tongyi",
     fields: [
       ["accessKeyId", "AccessKeyId"],
       ["accessKeySecret", "AccessKeySecret"],
@@ -562,6 +572,7 @@ const PROVIDERS = [
   {
     id: "tencent",
     label: "腾讯云",
+    defaultAliases: "tencent,hunyuan,tencentcloud",
     fields: [
       ["secretId", "SecretId"],
       ["secretKey", "SecretKey"],
@@ -571,6 +582,7 @@ const PROVIDERS = [
   {
     id: "baidu",
     label: "百度智能云",
+    defaultAliases: "baidu,qianfan,ernie",
     fields: [
       ["accessKeyId", "AccessKeyId"],
       ["secretAccessKey", "SecretAccessKey"],
@@ -580,12 +592,14 @@ const PROVIDERS = [
   {
     id: "kimi",
     label: "Kimi (Moonshot)",
+    defaultAliases: "moonshot,kimi",
     fields: [["apiKey", "API Key"]],
     run: (c) => kimiBalance(c.apiKey),
   },
   {
     id: "zhipu",
     label: "智谱 GLM",
+    defaultAliases: "zhipu,bigmodel,glm",
     fields: [["apiKey", "API Key"]],
     unit: "%",
     run: (c) => zhipuQuota(c.apiKey),
@@ -605,11 +619,11 @@ async function providerStatus(provider, config, refresh) {
     tail: maskTail(config[provider.id] && config[provider.id][key]),
   }));
   if (!providerConfigured(provider, config)) {
-    return { id: provider.id, label: provider.label, configured: false, ok: false, amount: null, currency: "CNY", unit: provider.unit || "CNY", unsupported: provider.unsupported || null, error: null, errorZh: null, fields };
+    return { id: provider.id, label: provider.label, defaultAliases: provider.defaultAliases || "", configured: false, ok: false, amount: null, currency: "CNY", unit: provider.unit || "CNY", unsupported: provider.unsupported || null, error: null, errorZh: null, fields };
   }
   const cached = cache.get(provider.id);
   if (!refresh && cached && Date.now() - cached.at < CACHE_TTL_MS) {
-    return Object.assign({}, cached.value, { cached: true, fields });
+    return Object.assign({}, cached.value, { cached: true, fields, defaultAliases: provider.defaultAliases || "" });
   }
   try {
     const result = await provider.run(config[provider.id]);
@@ -628,7 +642,7 @@ async function providerStatus(provider, config, refresh) {
       updatedAt: Date.now(),
     };
     cache.set(provider.id, { at: Date.now(), value });
-    return Object.assign({}, value, { fields });
+    return Object.assign({}, value, { fields, defaultAliases: provider.defaultAliases || "" });
   } catch (error) {
     const raw = error && error.message ? error.message : String(error);
     const value = {
@@ -644,7 +658,7 @@ async function providerStatus(provider, config, refresh) {
       updatedAt: Date.now(),
     };
     cache.set(provider.id, { at: Date.now(), value });
-    return Object.assign({}, value, { fields });
+    return Object.assign({}, value, { fields, defaultAliases: provider.defaultAliases || "" });
   }
 }
 
@@ -712,8 +726,14 @@ function maskedConfig(config) {
   return {
     pin: normalizePin(config.pin),
     showDeepSeek: config.showDeepSeek === true,
-    arkAliases: typeof config.arkAliases === "string" ? config.arkAliases : "",
-    aliyunAliases: typeof config.aliyunAliases === "string" ? config.aliyunAliases : "",
+    aliases: (() => {
+      const out = {};
+      for (const provider of PROVIDERS) {
+        const configured = config.aliases && typeof config.aliases[provider.id] === "string" ? config.aliases[provider.id] : "";
+        out[provider.id] = configured;
+      }
+      return out;
+    })(),
     providers,
   };
 }
@@ -724,8 +744,21 @@ function mergeConfig(current, patch) {
     if (typeof patch.pin === "string") next.pin = normalizePin(patch.pin);
     if (typeof patch.showMode === "string") next.pin = normalizePin(patch.showMode === "all" ? "all" : "auto");
     if (typeof patch.showDeepSeek === "boolean") next.showDeepSeek = patch.showDeepSeek;
-    if (typeof patch.arkAliases === "string") next.arkAliases = patch.arkAliases.trim();
-    if (typeof patch.aliyunAliases === "string") next.aliyunAliases = patch.aliyunAliases.trim();
+    if (patch.aliases && typeof patch.aliases === "object") {
+      const merged = Object.assign({}, current.aliases || {});
+      for (const provider of PROVIDERS) {
+        const value = patch.aliases[provider.id];
+        if (typeof value === "string") merged[provider.id] = value.trim();
+      }
+      next.aliases = merged;
+    }
+    // 旧版本字段迁移
+    if (typeof patch.arkAliases === "string") {
+      next.aliases = Object.assign({}, next.aliases || current.aliases || {}, { ark: patch.arkAliases.trim() });
+    }
+    if (typeof patch.aliyunAliases === "string") {
+      next.aliases = Object.assign({}, next.aliases || current.aliases || {}, { aliyun: patch.aliyunAliases.trim() });
+    }
   }
   for (const provider of PROVIDERS) {
     const incoming = patch && typeof patch === "object" ? patch[provider.id] : undefined;

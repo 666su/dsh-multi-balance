@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.1.1";
+    const VERSION = "1.1.2";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -528,8 +528,7 @@ window.__ModuleLoader__.load({
     function createSettings(ctx) {
       return function MultiBalanceSettings() {
         const [form, setForm] = React.useState({});
-        const [aliasArk, setAliasArk] = React.useState("");
-        const [aliasAli, setAliasAli] = React.useState("");
+        const [aliases, setAliases] = React.useState({});
         const [masked, setMasked] = React.useState(null);
         const [providers, setProviders] = React.useState([]);
         const [current, setCurrent] = React.useState(null);
@@ -544,8 +543,7 @@ window.__ModuleLoader__.load({
             setMasked(status.config);
             setProviders(status.providers || []);
             setCurrent(status.current || null);
-            setAliasArk((status.config && status.config.arkAliases) || "");
-            setAliasAli((status.config && status.config.aliyunAliases) || "");
+            setAliases((status.config && status.config.aliases) || {});
           } catch (error) {
             const text = error && error.message ? error.message : String(error);
             setMessage(text);
@@ -586,7 +584,7 @@ window.__ModuleLoader__.load({
 
         const submit = async (event) => {
           event.preventDefault();
-          const patch = { arkAliases: aliasArk, aliyunAliases: aliasAli };
+          const patch = { aliases };
           for (const [providerId, fields] of Object.entries(form)) patch[providerId] = fields;
           await save(patch);
           setForm({});
@@ -650,16 +648,22 @@ window.__ModuleLoader__.load({
             h("div", { key: "t", style: { fontWeight: 600 } }, "自定义厂商识别（自动模式用）"),
             h("div", { key: "h", style: { fontSize: 12, opacity: 0.65 } },
               "用自定义 provider 时（DSH 里没有对应厂商选项），把 provider id 或模型名关键字填进来，命中即视为该厂商。多个用逗号分隔。"),
-            h("div", { key: "a1", style: { display: "grid", gap: 4 } }, [
-              h("div", { key: "l", style: { fontSize: 12 } }, "火山方舟 关键字（默认 volcengine,volces,ark,doubao,huoshan,ep-）"),
-              h("input", { key: "i", type: "text", value: aliasArk, placeholder: "例如 my-volc-provider, doubao", onChange: (e) => setAliasArk(e.target.value),
-                style: { width: 400, height: 28, padding: "0 8px", borderRadius: 6, border: "1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.4))", background: "var(--dsw-alias-bg-l1, transparent)", color: "inherit", font: "inherit", fontSize: 12 } }),
-            ]),
-            h("div", { key: "a2", style: { display: "grid", gap: 4 } }, [
-              h("div", { key: "l", style: { fontSize: 12 } }, "阿里云 关键字（默认 aliyun,dashscope,bailian,qwen,tongyi）"),
-              h("input", { key: "i", type: "text", value: aliasAli, placeholder: "例如 my-ali-provider, qwen", onChange: (e) => setAliasAli(e.target.value),
-                style: { width: 400, height: 28, padding: "0 8px", borderRadius: 6, border: "1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.4))", background: "var(--dsw-alias-bg-l1, transparent)", color: "inherit", font: "inherit", fontSize: 12 } }),
-            ]),
+            ...providers.map((provider) =>
+              h("div", { key: "alias-" + provider.id, style: { display: "grid", gap: 4 } }, [
+                h("div", { key: "l", style: { fontSize: 12 } },
+                  provider.label + " 关键字" + (provider.defaultAliases ? "（默认 " + provider.defaultAliases + "）" : "")),
+                h("input", {
+                  key: "i", type: "text",
+                  value: (aliases && aliases[provider.id]) || "",
+                  placeholder: provider.defaultAliases ? "留空使用默认；例如 my-" + provider.id + "-provider" : "例如 my-provider",
+                  onChange: (e) => {
+                    const value = e.target.value;
+                    setAliases((prev) => Object.assign({}, prev, { [provider.id]: value }));
+                  },
+                  style: { width: 400, height: 28, padding: "0 8px", borderRadius: 6, border: "1px solid var(--dsw-alias-border-l2, rgba(128,128,128,.4))", background: "var(--dsw-alias-bg-l1, transparent)", color: "inherit", font: "inherit", fontSize: 12 },
+                }),
+              ]),
+            ),
           ]),
           providers.length === 0
             ? h("div", { key: "empty", style: { fontSize: 12, color: "var(--dsw-alias-label-error, #d14343)" } },
