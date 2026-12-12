@@ -110,6 +110,241 @@ const BUILTIN_PRICES = {
     "glm-5-2": { input: 8, cacheRead: 2, output: 28 },
     "kimi-k3-1-pro": { input: 13, cacheRead: 1.3, output: 68 },
   },
+  // 阿里云百炼（元/百万 token，取第一档；来源 help.aliyun.com/zh/model-studio/model-pricing）
+  aliyun: {
+    "qwen4-max": {
+        "input": 10.0,
+        "output": 30.0
+    },
+    "qwen3-8-max": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-8-max-0902": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-7-max": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-7-max-2026-06-08": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-7-max-2026-05-20": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-7-max-preview": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-7-max-2026-05-17": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen-max": {
+        "input": 11.743,
+        "output": 46.971
+    },
+    "qwen3-7-plus-2026-05-26": {
+        "input": 2.0,
+        "output": 8.0
+    },
+    "qwen3-6-plus": {
+        "input": 2.0,
+        "output": 12.0
+    },
+    "qwen3-6-plus-2026-04-02": {
+        "input": 2.0,
+        "output": 12.0
+    },
+    "qwen3-5-plus": {
+        "input": 0.8,
+        "output": 4.8
+    },
+    "qwen3-5-plus-2026-04-20": {
+        "input": 2.936,
+        "output": 17.614
+    },
+    "qwen3-5-plus-2026-02-15": {
+        "input": 0.8,
+        "output": 4.8
+    },
+    "qwen-plus": {
+        "input": 2.998,
+        "output": 8.993
+    },
+    "qwen-plus-latest": {
+        "input": 2.936,
+        "output": 8.807
+    },
+    "qwen-plus-2025-12-01": {
+        "input": 2.998,
+        "output": 8.993
+    },
+    "qwen-plus-2025-07-14": {
+        "input": 2.936,
+        "output": 8.807
+    },
+    "qwen-plus-2025-04-28": {
+        "input": 2.936,
+        "output": 8.807
+    },
+    "qwen-plus-2025-01-25": {
+        "input": 2.936,
+        "output": 8.807
+    },
+    "qwen-plus-2025-01-12": {
+        "input": 0.8,
+        "output": 2.0
+    },
+    "qwen-plus-2024-12-20": {
+        "input": 0.8,
+        "output": 2.0
+    },
+    "qwen3-7-plus": {
+        "input": 2.0,
+        "output": 8.0
+    }
+},
+  // 智谱 GLM（元/百万 token，取第一档；来源 docs.bigmodel.cn/cn/guide/start/pricing）
+  zhipu: {
+    "glm-5-4": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 2.0
+    },
+    "glm-5-3": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 2.0
+    },
+    "glm-5-3-flash": {
+        "input": 0.8,
+        "output": 2.8,
+        "cacheRead": 0.23
+    },
+    "glm-5-3-flashx": {
+        "input": 2.0,
+        "output": 7.0,
+        "cacheRead": 0.57
+    },
+    "glm-5-3-flashx-legal": {
+        "input": 2.0,
+        "output": 7.0,
+        "cacheRead": 0.57
+    },
+    "glm-5-2": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 2.0
+    },
+    "glm-5-1": {
+        "input": 6.0,
+        "output": 24.0,
+        "cacheRead": 1.3
+    },
+    "glm-5-turbo": {
+        "input": 5.0,
+        "output": 22.0,
+        "cacheRead": 1.2
+    },
+    "glm-5": {
+        "input": 4.0,
+        "output": 18.0,
+        "cacheRead": 1.0
+    },
+    "glm-4-7": {
+        "input": 2.0,
+        "output": 8.0,
+        "cacheRead": 0.4
+    },
+    "glm-4-5-air": {
+        "input": 0.8,
+        "output": 2.0,
+        "cacheRead": 0.16
+    },
+    "glm-4-7-flashx": {
+        "input": 0.5,
+        "output": 3.0,
+        "cacheRead": 0.1
+    },
+    "glm-4-plus": {
+        "input": 5.0,
+        "output": 5.0,
+        "cacheRead": 2.5
+    },
+    "glm-4-air-250414": {
+        "input": 0.5,
+        "output": 0.5,
+        "cacheRead": 0.25
+    },
+    "glm-4-airx": {
+        "input": 10.0,
+        "output": 10.0
+    },
+    "glm-4-long": {
+        "input": 1.0,
+        "output": 1.0,
+        "cacheRead": 0.5
+    },
+    "glm-4-assistant": {
+        "input": 5.0,
+        "output": 5.0
+    },
+    "glm-z1-air": {
+        "input": 0.5,
+        "output": 0.5
+    },
+    "glm-z1-airx": {
+        "input": 5.0,
+        "output": 5.0
+    },
+    "glm-z1-flashx": {
+        "input": 0.1,
+        "output": 0.1
+    },
+    "glm-4-flashx-250414": {
+        "input": 0.1,
+        "output": 0.1,
+        "cacheRead": 0.05
+    },
+    "glm-ocr": {
+        "input": 0.2,
+        "output": 0.2
+    },
+    "glm-5v-turbo": {
+        "input": 5.0,
+        "output": 22.0,
+        "cacheRead": 1.2
+    },
+    "glm-4-6v": {
+        "input": 1.0,
+        "output": 3.0,
+        "cacheRead": 0.2
+    },
+    "glm-4-6v-flashx": {
+        "input": 0.15,
+        "output": 1.5,
+        "cacheRead": 0.03
+    },
+    "glm-4-5v": {
+        "input": 2.0,
+        "output": 6.0,
+        "cacheRead": 0.4
+    },
+    "glm-4v-plus-0111": {
+        "input": 4.0,
+        "output": 4.0,
+        "cacheRead": 2.0
+    },
+    "glm-4-1v-thinking-flashx": {
+        "input": 2.0,
+        "output": 2.0
+    }
+},
   deepseek: {
     "deepseek-flash": { input: 1, cacheRead: 0.02, output: 2, peak: 2 },
     "deepseek-v4-flash": { input: 1, cacheRead: 0.02, output: 2, peak: 2 },
@@ -120,6 +355,8 @@ const BUILTIN_PRICES = {
 const VENDOR_PRICE_LABEL = {
   ark: "火山方舟官方价",
   deepseek: "DeepSeek 官方价",
+  aliyun: "阿里云百炼官方价",
+  zhipu: "智谱官方价",
 };
 
 /** 模型名归一化：小写、去日期后缀、点/下划线转短横。 */
@@ -256,7 +493,7 @@ function findCost(provider, model, config) {
   if (official) {
     return {
       input: official.input,
-      cacheRead: official.cacheRead ?? official.input,
+      cacheRead: official.cacheRead ?? (vendor === "aliyun" ? Math.round(official.input * 0.1 * 10000) / 10000 : official.input),
       cacheWrite: official.cacheWrite ?? official.input,
       output: official.output ?? official.input,
       peakMultiple: official.peak || 1,

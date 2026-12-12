@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 — 2026-12-12
+
+- **More official price tables.** Alibaba Cloud Bailian (24 models parsed from
+  `help.aliyun.com/zh/model-studio/model-pricing`) and Zhipu GLM (28 models from
+  `docs.bigmodel.cn/cn/guide/start/pricing`) are now bundled in CNY per million tokens, so
+  `qwen4-max`, `glm-5.4`, `glm-5.3-flash` and friends no longer depend on a USD catalogue.
+- Alibaba's context-cache discount is applied as a 10% cache-read price, as its pricing doc states.
+- Still falling back to models.dev: Tencent Cloud, Baidu AI Cloud, Kimi direct and SiliconFlow,
+  whose pricing pages are JavaScript-gated or require a login.
+
 ## 1.3.0 — 2026-12-12
 
 - **Official price tables bundled.** Volcengine Ark's full model-pricing page is embedded
