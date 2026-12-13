@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.0 — 2026-12-13
+
+- **Routes now go through the harness admission layer.** `/status`, `/config` and `/debug` call
+  `connection.requestRejection(req)` (falling back to `connection.admit(req)`) before doing
+  anything, so the host's Host/Origin fence and authenticated-peer check apply to every request.
+  The plugin's own loopback check stays as a second layer.
+- This is the fix requested in the awesome-dsh-plugin review note; the catalogue entry can drop
+  its "no access check" disclosure.
+
 ## 1.5.1 — 2026-12-12
 
 - Fix: after several restarts the usage store contains more than one session, and `/status` only

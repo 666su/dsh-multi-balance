@@ -84,6 +84,13 @@ dsh plugin --profile desktop add github:666su/dsh-multi-balance
 
 价格单位是「元 / 百万 token」，其中 `input` 指缓存未命中输入价，`cacheRead` 指缓存命中价。
 
+## 路由鉴权
+
+每个路由先过 DSH 宿主的准入层：处理函数开头调用 `connection.requestRejection(req)`
+（旧版本走 `connection.admit(req)`），未通过直接返回 401/403，不会碰到任何数据。宿主的
+Host/Origin 围栏与已认证 Peer 校验因此对每个请求生效；插件自己的回环检查只作为第二层，
+不再单独承担鉴权。
+
 ## 权限
 
 都用只读凭证。建议策略：

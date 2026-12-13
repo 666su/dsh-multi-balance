@@ -1,6 +1,6 @@
 {
   "name": "dsh-multi-balance",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Composer-dock balance pill for DeepSeek Harness: shows the account balance and per-model session spend of the vendor your current conversation is using.",
   "type": "module",
   "main": "index.js",
@@ -18,17 +18,41 @@
     "LICENSE"
   ],
   "keywords": [
-    "dsh", "dsh-plugin", "deepseek-harness", "balance", "billing",
-    "volcengine", "aliyun", "tencent-cloud", "baidu-cloud", "kimi", "moonshot", "zhipu", "glm"
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "balance",
+    "billing",
+    "volcengine",
+    "aliyun",
+    "tencent-cloud",
+    "baidu-cloud",
+    "kimi",
+    "moonshot",
+    "zhipu",
+    "glm"
   ],
   "author": "666su",
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/666su/dsh-multi-balance.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/666su/dsh-multi-balance.git"
+  },
   "homepage": "https://github.com/666su/dsh-multi-balance#readme",
-  "bugs": { "url": "https://github.com/666su/dsh-multi-balance/issues" },
-  "engines": { "node": ">=20", "dsh": ">=0.2.0" },
+  "bugs": {
+    "url": "https://github.com/666su/dsh-multi-balance/issues"
+  },
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0"
+  },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "inject": [] }
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
   }
 }

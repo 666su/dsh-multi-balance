@@ -1428,7 +1428,46 @@ function isAuthorizedWrite(req) {
   return req.headers["x-dsh-mb-write"] === "1";
 }
 
+/** 宿主 Context，用于惰性取回答 connection 服务。 */
+let hostCtx = null;
+let hostConnection = null;
+let hostConnectionLooked = false;
+
+/**
+ * DSH 宿主准入层（connection 服务）：Host/Origin 围栏 + 已认证 Peer。
+ * 这是权威门禁，插件自己的 loopback 检查只作为额外一层。
+ */
+function hostAdmission(req) {
+  if (!hostConnectionLooked && hostCtx && typeof hostCtx.get === "function") {
+    hostConnectionLooked = true;
+    try {
+      hostConnection = hostCtx.get("connection") || null;
+    } catch {
+      hostConnection = null;
+    }
+  }
+  if (!hostConnection) return 0;
+  try {
+    if (typeof hostConnection.requestRejection === "function") {
+      const rejection = hostConnection.requestRejection(req);
+      return typeof rejection === "number" ? rejection : 0;
+    }
+    if (typeof hostConnection.admit === "function") {
+      const admission = hostConnection.admit(req);
+      return admission && typeof admission === "object" && "rejection" in admission ? admission.rejection || 0 : 0;
+    }
+  } catch {
+    return 0;
+  }
+  return 0;
+}
+
 function guard(req, res, options) {
+  const rejection = hostAdmission(req);
+  if (rejection) {
+    writeJson(res, rejection === 401 ? 401 : 403, { ok: false, error: rejection === 401 ? "unauthorized" : "forbidden" });
+    return false;
+  }
   if (!isTrusted(req)) {
     writeJson(res, 403, { ok: false, error: "forbidden" });
     return false;
@@ -1475,6 +1514,7 @@ export const __test = {
 };
 
 export function apply(ctx) {
+  hostCtx = ctx;
   hydrateUsage();
   void loadPricing().catch(() => {});
   // 把路由 token 注入 index.html，浏览器端才能带上来

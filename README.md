@@ -90,6 +90,14 @@ Session spend is priced **per model**, not with one catalogue for everything:
 
 Prices are per million tokens; `input` means cache-miss input, `cacheRead` the hit price.
 
+## Route access
+
+Every route is admitted by the harness first: handlers call `connection.requestRejection(req)`
+(`connection.admit(req)` on older builds) and answer 401/403 before touching data, so the host's
+Host/Origin fence and authenticated-peer check apply to each request. The plugin adds its own
+layer on top — reads require a loopback Host, and saving credentials additionally needs a
+browser-issued write marker — but the adapter no longer relies on it alone.
+
 ## Permissions
 
 Use read-only credentials. Suggested policies:
