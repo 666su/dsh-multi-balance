@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.6.0";
+    const VERSION = "1.7.0";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -56,6 +56,22 @@ window.__ModuleLoader__.load({
       const symbol = currencyOrUnit === "USD" ? "$" : "¥";
       if (!Number.isFinite(value)) return symbol + amount;
       return symbol + value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    /**
+     * 视口字号缩放：以 1100px 为基准，窗口变窄时按比例缩小字号（下限 0.78），
+     * 变宽时不放大，保持原字号。
+     */
+    function useViewportScale() {
+      const readWidth = () => (typeof window === "undefined" || !window.innerWidth ? 1100 : window.innerWidth);
+      const [width, setWidth] = React.useState(readWidth);
+      React.useEffect(() => {
+        const onResize = () => setWidth(readWidth());
+        window.addEventListener("resize", onResize);
+        return () => window.removeEventListener("resize", onResize);
+      }, []);
+      const scale = Math.min(1, Math.max(0.78, width / 1100));
+      return { scale, width };
     }
 
     /** 12.3k / 1.2M 这种易读的 token 数。 */
@@ -287,6 +303,10 @@ window.__ModuleLoader__.load({
           void load(true);
         }, [wantProvider, wantModel, load]);
 
+        const { scale, width: viewportWidth } = useViewportScale();
+        const panelWidth = Math.min(320, Math.max(240, viewportWidth - 24));
+        const panelFont = Math.round(12 * scale * 10) / 10;
+
         const config = (host && host.config) || {};
         const pin = config.pin || "auto";
         const vendor = host && host.current ? host.current.vendor : null;
@@ -453,16 +473,16 @@ window.__ModuleLoader__.load({
               onClick: (event) => event.stopPropagation(),
               style: {
                 position: "fixed",
-                left: Math.max(8, Math.min(anchor ? anchor.left : 0, window.innerWidth - 340)),
+                left: Math.max(8, Math.min(anchor ? anchor.left : 0, window.innerWidth - panelWidth - 8)),
                 bottom: anchor ? anchor.bottom : 60,
                 zIndex: 9999,
-                width: 320,
-                maxHeight: 320,
+                width: panelWidth,
+                maxHeight: Math.max(220, Math.round(320 * scale)),
                 overflowY: "auto",
-                padding: "10px 12px",
+                padding: Math.round(10 * scale) + "px " + Math.round(12 * scale) + "px",
                 borderRadius: 10,
-                fontSize: 12,
-                lineHeight: "18px",
+                fontSize: panelFont,
+                lineHeight: Math.round(18 * scale) + "px",
                 background: "color-mix(in srgb, currentColor 9%, transparent)",
                 backdropFilter: "blur(14px) saturate(140%)",
                 WebkitBackdropFilter: "blur(14px) saturate(140%)",
@@ -518,7 +538,7 @@ window.__ModuleLoader__.load({
             title: tipParts.join(" · ") + " · 点击看明细",
             onClick: toggle,
             style: {
-              display: "flex", alignItems: "center", gap: 14, fontSize: 12, lineHeight: "18px",
+              display: "flex", alignItems: "center", gap: Math.round(14 * scale), fontSize: Math.round(12 * scale * 10) / 10, lineHeight: Math.round(18 * scale) + "px",
               opacity: busy ? 0.55 : 0.78, cursor: "pointer", userSelect: "none", whiteSpace: "nowrap",
             },
           }, parts),
