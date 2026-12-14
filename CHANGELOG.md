@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1 — 2026-12-14
+
+- Fix truncated values in the details panel: rows now wrap instead of being clipped, and the panel
+  is capped to the viewport width with break-anywhere text.
 ## 1.7.0 — 2026-12-14
 
 - **Responsive text size.** The pill and the details panel shrink their font as the window narrows

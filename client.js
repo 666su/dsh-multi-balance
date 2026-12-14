@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.7.0";
+    const VERSION = "1.7.1";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -427,7 +427,7 @@ window.__ModuleLoader__.load({
           const total = wallet ? Number(wallet.toppedUp) + Number(wallet.granted) : null;
           panelRows.push(
             h("div", { key: "deepseek", style: { display: "grid", gap: 2, padding: "4px 0" } }, [
-              h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 16 } }, [
+              h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } }, [
                 h("span", { key: "l", style: { fontWeight: 600 } }, "DeepSeek 官方"),
                 h("span", {
                   key: "v",
@@ -435,7 +435,7 @@ window.__ModuleLoader__.load({
                 }, total !== null ? money(total, wallet.currency) : accountState === "error" ? "账号接口报错" : "不可用"),
               ]),
               wallet
-                ? h("div", { key: "d", style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.65 } }, [
+                ? h("div", { key: "d", style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", opacity: 0.65 } }, [
                     h("span", { key: "l" }, "充值 / 赠送"),
                     h("span", { key: "v" }, money(wallet.toppedUp, wallet.currency) + " / " + money(wallet.granted, wallet.currency)),
                   ])
@@ -452,13 +452,13 @@ window.__ModuleLoader__.load({
           const unit = provider.unit || provider.currency;
           panelRows.push(
             h("div", { key: provider.id, style: { display: "grid", gap: 2, padding: "4px 0" } }, [
-              h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 16 } }, [
+              h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } }, [
                 h("span", { key: "l", style: { fontWeight: 600 } }, provider.label),
                 h("span", { key: "v", style: { color: provider.ok ? "#0aa06e" : "var(--dsw-alias-label-error, #d14343)" } },
                   provider.ok ? money(provider.amount, unit) : (provider.errorZh || "读取失败")),
               ]),
               ...detailRows(provider).map(([label, value]) =>
-                h("div", { key: label, style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.65 } }, [
+                h("div", { key: label, style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", opacity: 0.65 } }, [
                   h("span", { key: "l" }, label),
                   h("span", { key: "v" }, value + (unit !== "%" ? "" : "")),
                 ]),
@@ -490,6 +490,9 @@ window.__ModuleLoader__.load({
                 border: "1px solid color-mix(in srgb, currentColor 18%, transparent)",
                 boxShadow: "0 10px 28px rgba(0,0,0,.18)",
                 whiteSpace: "normal",
+                maxWidth: "calc(100vw - 16px)",
+                overflowWrap: "anywhere",
+                wordBreak: "break-word",
                 textAlign: "left",
               },
             }, [
@@ -507,18 +510,18 @@ window.__ModuleLoader__.load({
                 : null,
               (host && host.spend)
                 ? h("div", { key: "spend", style: { marginTop: 6, paddingTop: 6, borderTop: "1px solid color-mix(in srgb, currentColor 15%, transparent)", display: "grid", gap: 2 } }, [
-                    h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 16 } }, [
+                    h("div", { key: "h", style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } }, [
                       h("span", { key: "l", style: { fontWeight: 600 } }, "本会话用量"),
                       h("span", { key: "v", style: { color: host.spend.priced ? "#0aa06e" : "inherit" } },
                         host.spend.priced ? "¥" + Number(host.spend.cny || 0).toFixed(3) + (host.spend.peak ? "（高峰价）" : "（空闲价）") : fmtTokens(host.spend.tokens.total) + " tok"),
                     ]),
-                    h("div", { key: "t", style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.65 } }, [
+                    h("div", { key: "t", style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", opacity: 0.65 } }, [
                       h("span", { key: "l" }, "输入 / 缓存读 / 输出"),
                       h("span", { key: "v" },
                         fmtTokens(host.spend.tokens.input) + " / " + fmtTokens(host.spend.tokens.cacheRead) + " / " + fmtTokens(host.spend.tokens.output)),
                     ]),
                     ...(host.spend.models || []).map((row) =>
-                      h("div", { key: "m-" + row.provider + "-" + row.model, style: { display: "flex", justifyContent: "space-between", gap: 16, opacity: 0.6 } }, [
+                      h("div", { key: "m-" + row.provider + "-" + row.model, style: { display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", opacity: 0.6 } }, [
                         h("span", { key: "l" }, row.model),
                         h("span", { key: "v" }, row.cny === null || row.cny === undefined
                           ? fmtTokens(row.tokens) + " tok"
