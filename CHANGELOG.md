@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.7.0 — 2026-12-14
+
+- **Responsive text size.** The pill and the details panel shrink their font as the window narrows
+  (reference width 1100 px, floor 0.78x) and never grow on wide windows. The panel width follows the
+  viewport and its position is clamped inside it, so long model names no longer run off the edge.
 ## 1.6.0 — 2026-12-13
 
 - **Routes now go through the harness admission layer.** `/status`, `/config` and `/debug` call
