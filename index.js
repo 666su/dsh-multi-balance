@@ -207,6 +207,62 @@ const BUILTIN_PRICES = {
     "qwen3-7-plus": {
         "input": 2.0,
         "output": 8.0
+    },
+    // 平台新上架的模型（2026-12 更新日志：MiniMax-M4、GLM-5.4、qwen4-35b-a3b 等）
+    "qwen4-35b-a3b": {
+        "input": 0.4,
+        "output": 2.4
+    },
+    "qwen3-8-2-4t-a95b": {
+        "input": 12.0,
+        "output": 36.0
+    },
+    "qwen3-8-27b": {
+        "input": 3.0,
+        "output": 12.0
+    },
+    // 第三方模型（元/百万 token；来源 help.aliyun.com/zh/model-studio/model-pricing）
+    "kimi-k3-1-pro": {
+        "input": 13.0,
+        "output": 68.0,
+        "cacheRead": 1.3
+    },
+    "kimi-k3": {
+        "input": 20.0,
+        "output": 100.0
+    },
+    "glm-5-4": {
+        "input": 8.0,
+        "output": 28.0
+    },
+    "glm-5-3": {
+        "input": 8.0,
+        "output": 28.0
+    },
+    "minimax-m4": {
+        "input": 5.0,
+        "output": 20.0
+    },
+    "step-5": {
+        "input": 7.0,
+        "output": 20.0
+    },
+    // DeepSeek（阿里云百炼托管，忙时 08:00–22:00；表内取忙时价，闲时价为一半）
+    "deepseek-v4-1-flash": {
+        "input": 2.0,
+        "output": 8.0
+    },
+    "deepseek-v4-pro-0813": {
+        "input": 9.0,
+        "output": 27.0
+    },
+    "deepseek-v4-pro": {
+        "input": 12.0,
+        "output": 24.0
+    },
+    "deepseek-v4-flash-0731": {
+        "input": 3.0,
+        "output": 9.0
     }
 },
   // 腾讯云 TokenHub（元/百万 token；来源 cloud.tencent.com/document/product/1823/130055）
@@ -277,6 +333,16 @@ const BUILTIN_PRICES = {
         "cacheRead": 0.02
     },
     "deepseek-v4-1-flash": {
+        "input": 1.0,
+        "output": 4.0,
+        "cacheRead": 0.02
+    },
+    "deepseek-flash": {
+        "input": 1.0,
+        "output": 4.0,
+        "cacheRead": 0.02
+    },
+    "deepseek-v4-flash": {
         "input": 1.0,
         "output": 4.0,
         "cacheRead": 0.02
@@ -407,6 +473,73 @@ const BUILTIN_PRICES = {
     "ernie-5-1": {
         "input": 4.0,
         "output": 18.0
+    },
+    // 千帆 2026-12 更新的第三方模型（表内取高峰档；来源 cloud.baidu.com/doc/qianfan/s/wmh4sv6ya）
+    "deepseek-v4-1-flash": {
+        "input": 2.0,
+        "output": 8.0,
+        "cacheRead": 0.04
+    },
+    "deepseek-v4-pro-0813": {
+        "input": 9.0,
+        "output": 27.0,
+        "cacheRead": 0.3
+    },
+    "deepseek-v4-pro": {
+        "input": 12.0,
+        "output": 24.0,
+        "cacheRead": 1.0
+    },
+    "glm-5-4": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 2.0
+    },
+    "glm-5-3": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 2.0
+    },
+    "glm-5-3-flash": {
+        "input": 0.8,
+        "output": 2.8,
+        "cacheRead": 0.23
+    },
+    "glm-5-2": {
+        "input": 8.0,
+        "output": 28.0,
+        "cacheRead": 2.0
+    },
+    "glm-5-2-fast": {
+        "input": 16.0,
+        "output": 56.0,
+        "cacheRead": 4.0
+    },
+    "kimi-k2-6": {
+        "input": 6.5,
+        "output": 27.0,
+        "cacheRead": 1.1
+    },
+    "minimax-m4": {
+        "input": 5.0,
+        "output": 20.0,
+        "cacheRead": 0.3
+    },
+    "qwen3-5-397b-a17b": {
+        "input": 1.2,
+        "output": 7.2
+    },
+    "qwen3-5-122b-a10b": {
+        "input": 0.8,
+        "output": 6.4
+    },
+    "qwen3-5-27b": {
+        "input": 0.6,
+        "output": 4.8
+    },
+    "qwen3-5-35b-a3b": {
+        "input": 0.4,
+        "output": 3.2
     }
 },
   // 智谱 GLM（元/百万 token，取第一档；来源 docs.bigmodel.cn/cn/guide/start/pricing）
@@ -546,9 +679,15 @@ const BUILTIN_PRICES = {
     }
 },
   deepseek: {
-    "deepseek-flash": { input: 1, cacheRead: 0.02, output: 2, peak: 2 },
-    "deepseek-v4-flash": { input: 1, cacheRead: 0.02, output: 2, peak: 2 },
-    "deepseek-v4-pro": { input: 3, cacheRead: 0.025, output: 6, peak: 2 },
+    "deepseek-flash": { input: 1, cacheRead: 0.02, output: 4, peak: 2 },
+    "deepseek-v4-flash": { input: 1, cacheRead: 0.02, output: 4, peak: 2 },
+    "deepseek-v4-1-flash": { input: 1, cacheRead: 0.02, output: 4, peak: 2 },
+    "deepseek-v4-pro": { input: 4.5, cacheRead: 0.15, output: 13.5, peak: 2 },
+  },
+  // Kimi（月之暗面，元/百万 token；来源 platform.moonshot.cn/docs/pricing/chat）
+  kimi: {
+    "kimi-k3-1-pro": { input: 13, cacheRead: 1.3, output: 68 },
+    "kimi-k3": { input: 20, cacheRead: 2, output: 100 },
   },
 };
 
@@ -559,6 +698,7 @@ const VENDOR_PRICE_LABEL = {
   zhipu: "智谱官方价",
   tencent: "腾讯云 TokenHub 官方价",
   baidu: "百度千帆官方价",
+  kimi: "Kimi 官方价",
 };
 
 /** 模型名归一化：小写、去日期后缀、点/下划线转短横。 */
@@ -697,7 +837,16 @@ function findCost(provider, model, config) {
   const vendor = providerVendor(provider, model, config);
   const norm = normalizeModel(model);
   const table = vendor ? BUILTIN_PRICES[vendor] : null;
-  const official = table ? table[norm] || table[String(model || "").toLowerCase()] : null;
+  let official = table ? table[norm] || table[String(model || "").toLowerCase()] : null;
+  if (!official && table) {
+    // 平台更新时常在模型名后追加版本段（如 -1214 或 -1214-261214）。
+    // 先按原名/现有归一化精确命中，命中不了再逐段剥掉尾部 4/6 位数字回退到基础价目。
+    let name = norm;
+    while (!official && /-(?:\d{6}|\d{4})$/.test(name)) {
+      name = name.replace(/-(?:\d{6}|\d{4})$/, "");
+      official = table[name] || null;
+    }
+  }
   if (official) {
     return {
       input: official.input,
@@ -715,11 +864,18 @@ function findCost(provider, model, config) {
   let hit = bucket && bucket.has(model) ? bucket.get(model) : null;
   if (!hit && pricingState.index.has(model)) hit = pricingState.index.get(model);
   if (!hit) {
+    // models.dev 的目录价同样是各平台每天更新后的名字；这里也做与内置价目相同的容错：
+    // 忽略大小写、provider 前缀、点/下划线差异，并逐段忽略平台追加的日期/版本段。
     const lower = String(model || "").toLowerCase();
-    const stripped = lower.replace(/-\d{6}$/, "");
+    const targets = new Set([lower, normalizeModel(model)]);
+    let name = normalizeModel(model);
+    while (/-(?:\d{6}|\d{4})$/.test(name)) {
+      name = name.replace(/-(?:\d{6}|\d{4})$/, "");
+      targets.add(name);
+    }
     for (const [mid, cost] of pricingState.index) {
       const key = mid.toLowerCase();
-      if (key === lower || key === stripped) { hit = cost; break; }
+      if (targets.has(key) || targets.has(normalizeModel(mid))) { hit = cost; break; }
     }
   }
   return hit ? { input: hit.input, cacheRead: hit.cacheRead, cacheWrite: hit.cacheWrite, output: hit.output, peakMultiple: 1, currency: "USD", source: "models.dev" } : null;
@@ -789,6 +945,9 @@ function sessionSpend(sessionId, config) {
     tokens.output += row.output;
     const total = row.uncached + row.cached + row.written + row.output;
     tokens.total += total;
+    // 0 token 的占位记录（例如平台刚更新模型名时失败的一次请求）不产生费用，
+    // 不能拿它去判价，否则整场会话会被误判成「未计价」而退回只显示 token。
+    if (total <= 0) continue;
     const price = findCost(row.provider, row.model, config);
     let rowCny = null;
     let rowUsd = null;
@@ -864,8 +1023,24 @@ function aliasesFor(provider, config) {
 }
 
 function providerVendor(provider, model, config) {
-  const hay = (String(provider || "") + " " + String(model || "")).toLowerCase().trim();
-  if (hay === "") return null;
+  const p = String(provider || "").toLowerCase().trim();
+  const m = String(model || "").toLowerCase().trim();
+  if (p === "" && m === "") return null;
+  // 先认 provider 本身，再拿模型名当线索：
+  // 例如 "baidu 上的 qwen3.5-…" 不能因为模型名带 qwen 就归到阿里云。
+  if (p !== "") {
+    for (const item of PROVIDERS) {
+      for (const key of aliasesFor(item, config)) {
+        if (key && p === key) return item.id;
+      }
+    }
+    for (const item of PROVIDERS) {
+      for (const key of aliasesFor(item, config)) {
+        if (key && key.length > 2 && p.includes(key)) return item.id;
+      }
+    }
+  }
+  const hay = (p + " " + m).trim();
   for (const item of PROVIDERS) {
     for (const key of aliasesFor(item, config)) {
       if (key && hay.includes(key)) return item.id;

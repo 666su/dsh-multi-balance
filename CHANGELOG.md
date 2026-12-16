@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.8.0 — 2026-12-16
+
+- **Official price tables extended** (all CNY per million tokens):
+  Alibaba Cloud Bailian gains qwen4-35b-a3b, qwen3-8-2-4t-a95b, qwen3-8-27b and the third-party
+  models it hosts (Kimi K3.1 Pro / K3, GLM-5.4 / 5.3, MiniMax-M4, Step-5, DeepSeek V4.1 Flash /
+  V4 Pro / V4 Flash); Baidu Qianfan gains the hosted qwen3.5 family and the same third-party
+  models; Kimi gets a first-party table (kimi-k3-1-pro, kimi-k3).
+- DeepSeek official prices refreshed: deepseek-flash / v4-flash output ¥4, v4-pro ¥4.5 / ¥13.5.
+- **Version suffixes** `-261214` and `-1214-261214` now fall back to the base model name
+  instead of being reported as unpriced; the same tolerance applies to the models.dev lookup.
+- **Vendor detection checks the provider first**, so a model that happens to contain another
+  vendor's keyword (e.g. qwen on Baidu Qianfan) stays with its provider.
+- Zero-token records no longer poison a session's "priced" state; the pill no longer repeats
+  the token suffix when a model is unpriced.
 ## 1.7.1 — 2026-12-14
 
 - Fix truncated values in the details panel: rows now wrap instead of being clipped, and the panel

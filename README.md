@@ -80,15 +80,20 @@ split included) with cash / credit / freeze figures where the API exposes them, 
 
 ## Pricing
 
-Session spend is priced **per model**, not with one catalogue for everything:
+Session spend is priced **per model** against the vendors' own published price tables (CNY per
+million tokens), and is resolved vendor-first: the same model can cost different money on
+different platforms.
 
-1. prices you set on the plugin page (JSON, keyed by `provider/model` or `model`),
-2. built-in official prices for Volcengine Ark and DeepSeek official (Flash / Pro), doubled inside
-   Beijing peak hours (Mon–Fri 09:00–12:00 and 14:00–18:00),
-3. the [models.dev](https://models.dev) catalogue (USD, converted at 7.2),
-4. otherwise the pill falls back to showing tokens only.
+1. built-in official tables for Volcengine Ark, DeepSeek official, Alibaba Cloud Bailian,
+   Tencent TokenHub, Baidu Qianfan, Zhipu GLM and Kimi,
+2. the [models.dev](https://models.dev) catalogue (USD, converted at 7.2) for anything not
+   covered,
+3. otherwise the pill falls back to showing tokens only.
 
-Prices are per million tokens; `input` means cache-miss input, `cacheRead` the hit price.
+Volcengine Ark and DeepSeek official double inside Beijing peak hours (Mon-Fri 09:00-12:00 and
+14:00-18:00). Platform-appended version/date suffixes such as `-261214` or `-1214-261214` fall
+back to the base model entry. Prices are per million tokens; `input` means cache-miss input,
+`cacheRead` the hit price.
 
 ## Route access
 

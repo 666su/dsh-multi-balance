@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.7.1";
+    const VERSION = "1.8.0";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -366,10 +366,12 @@ window.__ModuleLoader__.load({
         } else {
           const label = spendText(spend);
           if (label) {
+            // 未命中价目时 spendText 已经返回 "N tok"，不能再拼一次总数，否则会显示成 "N tok · N tok"
+            const tail = spend.priced && spend.tokens ? " · " + fmtTokens(spend.tokens.total) + " tok" : "";
             parts.push(h("span", {
               key: "cost",
               title: "本会话估算：" + (spend.priced ? "$" + Number(spend.usd || 0).toFixed(4) + "（按 models.dev 价目 × 实际 token）" : "该模型不在价目表内，仅显示 token 数"),
-            }, "本次 " + label + " · " + fmtTokens(spend.tokens.total) + " tok"));
+            }, "本次 " + label + tail));
           }
         }
 
