@@ -72,6 +72,7 @@ dsh plugin --profile desktop add github:666su/dsh-multi-balance
 
 点一下余额条，会弹出（跟随主题的半透明）面板：列出**所有已配置厂商**（含 DeepSeek 的
 充值 / 赠送拆分），以及接口能拿到的现金 / 信控 / 冻结，右上角可刷新。
+面板可以**长按拖动**到任意位置；点击面板外的任何地方或按 Esc 关闭。
 
 ## 定价
 

@@ -4,7 +4,7 @@ window.__ModuleLoader__.load({
     const React = require("react");
     const h = React.createElement;
 
-    const VERSION = "1.8.0";
+    const VERSION = "1.8.1";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -183,7 +183,12 @@ window.__ModuleLoader__.load({
         const [busy, setBusy] = React.useState(false);
         const [accountState, setAccountState] = React.useState("absent");
         const [open, setOpen] = React.useState(false);
-        const [anchor, setAnchor] = React.useState(null);
+        // pos: 首次打开时是 { left, bottom }（贴在余额条上方）；长按拖动后变成 { left, top }。
+        const [pos, setPos] = React.useState(null);
+        const [dragging, setDragging] = React.useState(false);
+        const panelRef = React.useRef(null);
+        const barRef = React.useRef(null);
+        const dragRef = React.useRef(null);
         const alive = React.useRef(true);
         const sidRef = React.useRef(sessionId);
         sidRef.current = sessionId;
@@ -402,25 +407,100 @@ window.__ModuleLoader__.load({
         }
 
         const toggle = (event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
-          setAnchor({ left: rect.left, bottom: window.innerHeight - rect.top + 8 });
+          if (!pos) {
+            const rect = event.currentTarget.getBoundingClientRect();
+            setPos({ left: rect.left, bottom: window.innerHeight - rect.top + 8 });
+          }
           setOpen((value) => !value);
           void load(true);
         };
 
         React.useEffect(() => {
           if (!open) return undefined;
-          const close = () => setOpen(false);
-          const timer = setTimeout(() => {
-            document.addEventListener("click", close);
-            document.addEventListener("keydown", close);
-          }, 0);
+          // 用捕获阶段的 pointerdown，别的组件 stopPropagation 也挡不住关闭。
+          const onPointerDown = (event) => {
+            const target = event.target;
+            if (panelRef.current && target && panelRef.current.contains(target)) return;
+            if (barRef.current && target && barRef.current.contains(target)) return;
+            setOpen(false);
+          };
+          const onKeyDown = (event) => {
+            if (event.key === "Escape") setOpen(false);
+          };
+          document.addEventListener("pointerdown", onPointerDown, true);
+          document.addEventListener("keydown", onKeyDown);
           return () => {
-            clearTimeout(timer);
-            document.removeEventListener("click", close);
-            document.removeEventListener("keydown", close);
+            document.removeEventListener("pointerdown", onPointerDown, true);
+            document.removeEventListener("keydown", onKeyDown);
           };
         }, [open]);
+
+        // 长按 350ms 后拖动浮窗；按住期间移动超过 6px 视为滚动/选择，不进入拖动。
+        const onPanelPointerDown = (event) => {
+          if (event.pointerType === "mouse" && event.button !== 0) return;
+          const target = event.target;
+          if (target && typeof target.closest === "function"
+            && target.closest("[data-mb-nodrag],a,button,input,textarea,select")) return;
+          const panel = panelRef.current;
+          if (!panel || dragRef.current) return;
+          const rect = panel.getBoundingClientRect();
+          const drag = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            active: false,
+            timer: 0,
+          };
+          const remove = () => {
+            window.removeEventListener("pointermove", onMove, true);
+            window.removeEventListener("pointerup", onUp, true);
+            window.removeEventListener("pointercancel", onUp, true);
+          };
+          const finish = () => {
+            if (drag.timer) {
+              clearTimeout(drag.timer);
+              drag.timer = 0;
+            }
+            remove();
+            if (dragRef.current === drag) dragRef.current = null;
+            if (drag.active) {
+              drag.active = false;
+              setDragging(false);
+            }
+          };
+          function onMove(ev) {
+            if (ev.pointerId !== drag.pointerId) return;
+            if (!drag.active) {
+              if (Math.abs(ev.clientX - drag.startX) > 6 || Math.abs(ev.clientY - drag.startY) > 6) finish();
+              return;
+            }
+            ev.preventDefault();
+            const maxLeft = Math.max(8, window.innerWidth - drag.width - 8);
+            const maxTop = Math.max(8, window.innerHeight - drag.height - 8);
+            setPos({
+              left: Math.max(8, Math.min(drag.left + ev.clientX - drag.startX, maxLeft)),
+              top: Math.max(8, Math.min(drag.top + ev.clientY - drag.startY, maxTop)),
+            });
+          }
+          function onUp(ev) {
+            if (ev.pointerId !== drag.pointerId) return;
+            finish();
+          }
+          window.addEventListener("pointermove", onMove, true);
+          window.addEventListener("pointerup", onUp, true);
+          window.addEventListener("pointercancel", onUp, true);
+          drag.timer = setTimeout(() => {
+            drag.timer = 0;
+            drag.active = true;
+            setDragging(true);
+            setPos({ left: drag.left, top: drag.top });
+          }, 350);
+          dragRef.current = drag;
+        };
 
         const panelRows = [];
         {
@@ -469,14 +549,27 @@ window.__ModuleLoader__.load({
           );
         }
 
+        const clampToViewport = (value, min, max) => Math.min(max, Math.max(min, value));
+        const maxPanelLeft = Math.max(8, window.innerWidth - panelWidth - 8);
+        const panelPos = !pos
+          ? { left: 8, bottom: 60 }
+          : pos.top !== undefined
+            ? {
+                left: clampToViewport(pos.left, 8, maxPanelLeft),
+                top: clampToViewport(pos.top, 8, Math.max(8, window.innerHeight - 80)),
+              }
+            : { left: clampToViewport(pos.left, 8, maxPanelLeft), bottom: Math.max(8, pos.bottom) };
+
         const panel = open
           ? h("div", {
               key: "panel",
+              ref: panelRef,
               onClick: (event) => event.stopPropagation(),
+              onPointerDown: onPanelPointerDown,
+              title: "长按拖动浮窗 · 点击别处或按 Esc 关闭",
               style: {
                 position: "fixed",
-                left: Math.max(8, Math.min(anchor ? anchor.left : 0, window.innerWidth - panelWidth - 8)),
-                bottom: anchor ? anchor.bottom : 60,
+                ...panelPos,
                 zIndex: 9999,
                 width: panelWidth,
                 maxHeight: Math.max(220, Math.round(320 * scale)),
@@ -496,12 +589,21 @@ window.__ModuleLoader__.load({
                 overflowWrap: "anywhere",
                 wordBreak: "break-word",
                 textAlign: "left",
+                cursor: dragging ? "grabbing" : "default",
+                userSelect: dragging ? "none" : "auto",
+                WebkitUserSelect: dragging ? "none" : "auto",
+                touchAction: dragging ? "none" : "auto",
               },
             }, [
               h("div", { key: "title", style: { display: "flex", justifyContent: "space-between", marginBottom: 6 } }, [
-                h("span", { key: "t", style: { fontWeight: 600 } }, "余额明细"),
+                h("span", { key: "tl", style: { display: "inline-flex", alignItems: "baseline", gap: 6 } }, [
+                  h("span", { key: "t", style: { fontWeight: 600 } }, "余额明细"),
+                  h("span", { key: "hint", style: { opacity: 0.45, fontSize: Math.max(10, panelFont - 1) } },
+                    dragging ? "拖动中…" : "长按拖动"),
+                ]),
                 h("span", {
                   key: "refresh",
+                  "data-mb-nodrag": "1",
                   style: { color: "var(--dsw-alias-state-business-primary, #4176e6)", cursor: "pointer" },
                   onClick: () => void load(true),
                 }, busy ? "刷新中…" : "刷新"),
@@ -539,6 +641,7 @@ window.__ModuleLoader__.load({
         return h("div", { key: "wrap", style: { position: "relative", display: "inline-block" } }, [
           h("div", {
             key: "bar",
+            ref: barRef,
             role: "status",
             title: tipParts.join(" · ") + " · 点击看明细",
             onClick: toggle,

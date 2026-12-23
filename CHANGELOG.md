@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.1 — 2026-12-23
+
+- **Details panel is movable.** Long-press the panel (350 ms) and drag it anywhere inside the
+  viewport; the position is remembered while the plugin stays mounted.
+- **Click-outside close is reliable.** Closing now listens to `pointerdown` in the capture phase,
+  so other UI components calling `stopPropagation()` can no longer keep the panel open. Esc also closes.
+- Clicking the refresh action no longer starts a drag.
+
 ## 1.8.0 — 2026-12-16
 
 - **Official price tables extended** (all CNY per million tokens):
