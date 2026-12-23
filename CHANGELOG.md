@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.2 — 2026-12-23
+
+- Replaced the unreliable long-press gesture with an explicit **⠿ 拖动** drag button in the
+  details-panel header. Pressing the button starts the drag immediately; moving past the
+  viewport edge is clamped.
+- **Panel is portalled to `document.body`** via `react-dom`'s `createPortal`. Previously the
+  panel was `position: fixed` inside the composer; a transformed/scaled ancestor made it render
+  off-screen and made drag coordinates drift, so the panel could not be dragged back into view.
+  The portal makes fixed positioning and drag math use the real viewport.
+- Click-outside / Esc close and the refresh action are unchanged.
+
 ## 1.8.1 — 2026-12-23
 
 - **Details panel is movable.** Long-press the panel (350 ms) and drag it anywhere inside the

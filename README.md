@@ -77,7 +77,7 @@ Zhipu (`zhipu`, `bigmodel`, `glm`). Leave a box empty to keep its defaults.
 
 Click the pill: a theme-aware panel lists **every configured vendor** (DeepSeek's recharged/granted
 split included) with cash / credit / freeze figures where the API exposes them, plus a refresh button.
-Long-press the panel to drag it anywhere; click outside it or press Esc to close.
+Press and hold the "⠿ Drag" button at the panel's top-left to move it anywhere; click outside it or press Esc to close.
 
 ## Pricing
 

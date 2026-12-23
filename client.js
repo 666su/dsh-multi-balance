@@ -3,8 +3,17 @@ window.__ModuleLoader__.load({
   factory(require) {
     const React = require("react");
     const h = React.createElement;
+    // 浮窗必须挂到 body：composer 祖先可能带 transform/zoom，position:fixed 会被困在
+    // 那个坐标系里，导致 left 坐标写对了却显示到视口外（之前“拖不进来”的根因）。
+    let createPortal = null;
+    try {
+      const ReactDOM = require("react-dom");
+      if (ReactDOM && typeof ReactDOM.createPortal === "function") createPortal = ReactDOM.createPortal;
+    } catch {
+      createPortal = null;
+    }
 
-    const VERSION = "1.8.1";
+    const VERSION = "1.8.2";
     const STATUS_URL = "/dsh-multi-balance/status";
     const CONFIG_URL = "/dsh-multi-balance/config";
     const DEBUG_URL = "/dsh-multi-balance/debug";
@@ -435,12 +444,11 @@ window.__ModuleLoader__.load({
           };
         }, [open]);
 
-        // 长按 350ms 后拖动浮窗；按住期间移动超过 6px 视为滚动/选择，不进入拖动。
-        const onPanelPointerDown = (event) => {
+        // 拖动按钮：按下即进入拖动（不再依赖长按）。
+        const onHandlePointerDown = (event) => {
           if (event.pointerType === "mouse" && event.button !== 0) return;
-          const target = event.target;
-          if (target && typeof target.closest === "function"
-            && target.closest("[data-mb-nodrag],a,button,input,textarea,select")) return;
+          event.preventDefault();
+          event.stopPropagation();
           const panel = panelRef.current;
           if (!panel || dragRef.current) return;
           const rect = panel.getBoundingClientRect();
@@ -452,8 +460,6 @@ window.__ModuleLoader__.load({
             top: rect.top,
             width: rect.width,
             height: rect.height,
-            active: false,
-            timer: 0,
           };
           const remove = () => {
             window.removeEventListener("pointermove", onMove, true);
@@ -461,23 +467,12 @@ window.__ModuleLoader__.load({
             window.removeEventListener("pointercancel", onUp, true);
           };
           const finish = () => {
-            if (drag.timer) {
-              clearTimeout(drag.timer);
-              drag.timer = 0;
-            }
             remove();
             if (dragRef.current === drag) dragRef.current = null;
-            if (drag.active) {
-              drag.active = false;
-              setDragging(false);
-            }
+            setDragging(false);
           };
           function onMove(ev) {
             if (ev.pointerId !== drag.pointerId) return;
-            if (!drag.active) {
-              if (Math.abs(ev.clientX - drag.startX) > 6 || Math.abs(ev.clientY - drag.startY) > 6) finish();
-              return;
-            }
             ev.preventDefault();
             const maxLeft = Math.max(8, window.innerWidth - drag.width - 8);
             const maxTop = Math.max(8, window.innerHeight - drag.height - 8);
@@ -493,13 +488,9 @@ window.__ModuleLoader__.load({
           window.addEventListener("pointermove", onMove, true);
           window.addEventListener("pointerup", onUp, true);
           window.addEventListener("pointercancel", onUp, true);
-          drag.timer = setTimeout(() => {
-            drag.timer = 0;
-            drag.active = true;
-            setDragging(true);
-            setPos({ left: drag.left, top: drag.top });
-          }, 350);
           dragRef.current = drag;
+          setDragging(true);
+          setPos({ left: drag.left, top: drag.top });
         };
 
         const panelRows = [];
@@ -560,13 +551,12 @@ window.__ModuleLoader__.load({
               }
             : { left: clampToViewport(pos.left, 8, maxPanelLeft), bottom: Math.max(8, pos.bottom) };
 
-        const panel = open
+        const panelNode = open
           ? h("div", {
               key: "panel",
               ref: panelRef,
               onClick: (event) => event.stopPropagation(),
-              onPointerDown: onPanelPointerDown,
-              title: "长按拖动浮窗 · 点击别处或按 Esc 关闭",
+              title: "点「⠿ 拖动」按住可移动浮窗 · 点击别处或按 Esc 关闭",
               style: {
                 position: "fixed",
                 ...panelPos,
@@ -581,7 +571,7 @@ window.__ModuleLoader__.load({
                 background: "color-mix(in srgb, currentColor 9%, transparent)",
                 backdropFilter: "blur(14px) saturate(140%)",
                 WebkitBackdropFilter: "blur(14px) saturate(140%)",
-                color: "inherit",
+                color: "var(--dsw-alias-label-primary, inherit)",
                 border: "1px solid color-mix(in srgb, currentColor 18%, transparent)",
                 boxShadow: "0 10px 28px rgba(0,0,0,.18)",
                 whiteSpace: "normal",
@@ -596,10 +586,27 @@ window.__ModuleLoader__.load({
               },
             }, [
               h("div", { key: "title", style: { display: "flex", justifyContent: "space-between", marginBottom: 6 } }, [
-                h("span", { key: "tl", style: { display: "inline-flex", alignItems: "baseline", gap: 6 } }, [
+                h("span", { key: "tl", style: { display: "inline-flex", alignItems: "center", gap: 6 } }, [
+                  h("button", {
+                    key: "grip",
+                    type: "button",
+                    title: "按住拖动浮窗",
+                    "aria-label": "按住拖动浮窗",
+                    onPointerDown: onHandlePointerDown,
+                    onClick: (event) => event.preventDefault(),
+                    style: {
+                      display: "inline-flex", alignItems: "center", gap: 3,
+                      padding: "0 4px", margin: 0,
+                      border: "1px solid color-mix(in srgb, currentColor 22%, transparent)",
+                      borderRadius: 5, background: "transparent", color: "inherit",
+                      font: "inherit", fontSize: Math.max(10, panelFont - 1),
+                      lineHeight: Math.max(14, Math.round(16 * scale)) + "px",
+                      opacity: dragging ? 0.9 : 0.6,
+                      cursor: dragging ? "grabbing" : "grab",
+                      userSelect: "none", WebkitUserSelect: "none", touchAction: "none",
+                    },
+                  }, dragging ? "⠿ 拖动中" : "⠿ 拖动"),
                   h("span", { key: "t", style: { fontWeight: 600 } }, "余额明细"),
-                  h("span", { key: "hint", style: { opacity: 0.45, fontSize: Math.max(10, panelFont - 1) } },
-                    dragging ? "拖动中…" : "长按拖动"),
                 ]),
                 h("span", {
                   key: "refresh",
@@ -637,6 +644,9 @@ window.__ModuleLoader__.load({
               ...panelRows,
             ])
           : null;
+        const panel = panelNode && createPortal && typeof document !== "undefined" && document.body
+          ? createPortal(panelNode, document.body)
+          : panelNode;
 
         return h("div", { key: "wrap", style: { position: "relative", display: "inline-block" } }, [
           h("div", {
